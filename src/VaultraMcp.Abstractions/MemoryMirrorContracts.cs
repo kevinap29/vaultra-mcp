@@ -28,5 +28,7 @@ public interface IMemoryMirror
 
     Task OnDeletedAsync(string namespaceName, string id, CancellationToken ct = default);
 
+    Task OnDeletedManyAsync(string namespaceName, IReadOnlyList<string> ids, CancellationToken ct = default);
+
     Task<MirrorSyncSummaryDto> FullSyncAsync(IMemoryStore primaryStore, string namespaceName, CancellationToken ct = default);
 }

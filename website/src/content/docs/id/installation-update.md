@@ -71,7 +71,7 @@ Kamu bisa mengubah lokasi instalasi, mengunci versi tertentu, atau memasok token
 
 | Variabel | Default | Fungsi |
 | :--- | :--- | :--- |
-| `VAULTRA_VERSION` | `latest` | Pin tag rilis spesifik (contoh: `v1.0.0`). |
+| `VAULTRA_VERSION` | `latest` | Pin tag rilis spesifik (contoh: `v1.0.2`). |
 | `VAULTRA_INSTALL_DIR` | `%LOCALAPPDATA%\Vaultra\bin` (Win) / `~/.local/share/vaultra/bin` (Unix) | Direktori tujuan binary `vaultra` dan `db/migrations/`. |
 | `VAULTRA_BIN_DIR` | `~/.local/bin` (khusus Unix) | Direktori tempat wrapper `exec` `vaultra` dibuat. |
 | `VAULTRA_REPO` | `kevinap29/vaultra` | Ganti `owner/repo` untuk fork atau mirror privat. |
@@ -88,7 +88,7 @@ VAULTRA_GITHUB_TOKEN -> GITHUB_TOKEN -> GH_TOKEN
 **Contoh (memasang versi spesifik dengan token GitHub di Linux/macOS):**
 
 ```bash
-export VAULTRA_VERSION="v1.0.0"
+export VAULTRA_VERSION="v1.0.2"
 export VAULTRA_GITHUB_TOKEN="<FINE_GRAINED_PAT_KAMU>"
 curl -fsSL https://raw.githubusercontent.com/kevinap29/vaultra/main/scripts/install.sh | bash
 ```
@@ -98,10 +98,10 @@ curl -fsSL https://raw.githubusercontent.com/kevinap29/vaultra/main/scripts/inst
 ## Instalasi Arsip Manual (Offline / Air-Gapped) {#manual-archive-install}
 
 1. Unduh arsip sesuai platform dari `https://github.com/kevinap29/vaultra/releases` bersama `SHA256SUMS.txt`:
-   - `vaultra-v1.0.0-win-x64.zip`
-   - `vaultra-v1.0.0-linux-x64.tar.gz`
-   - `vaultra-v1.0.0-linux-arm64.tar.gz`
-   - `vaultra-v1.0.0-osx-arm64.tar.gz`
+   - `vaultra-v1.0.2-win-x64.zip`
+   - `vaultra-v1.0.2-linux-x64.tar.gz`
+   - `vaultra-v1.0.2-linux-arm64.tar.gz`
+   - `vaultra-v1.0.2-osx-arm64.tar.gz`
 2. Verifikasi checksum sebelum mengekstrak:
 
 ```bash
@@ -111,7 +111,7 @@ sha256sum -c SHA256SUMS.txt --ignore-missing
 
 ```powershell
 # Windows PowerShell
-Get-FileHash .\vaultra-v1.0.0-win-x64.zip -Algorithm SHA256
+Get-FileHash .\vaultra-v1.0.2-win-x64.zip -Algorithm SHA256
 ```
 
 3. Ekstrak arsip ke folder khusus dan pastikan direktori `db/migrations/` tetap berdampingan dengan binary `vaultra`.
@@ -132,7 +132,7 @@ vaultra update
 vaultra update --yes
 
 # Pasang atau pin tag rilis SemVer tertentu
-vaultra update --version v1.0.0 --yes
+vaultra update --version v1.0.2 --yes
 ```
 
 Mekanisme keamanan di dalam `vaultra update`:
@@ -180,7 +180,7 @@ curl -fsS http://127.0.0.1:8100/healthz
 
 ### Tag Image Docker (:latest vs Pin Versi) {#docker-image-tags}
 
-- **Deployment produksi:** Selalu pin tag SemVer permanen seperti `ghcr.io/kevinap29/vaultra:1.0.0` (default di `deploy/docker-compose.yml`) dan `qdrant/qdrant:v1.21.0`, atau digest `@sha256:...` agar rollout konsisten dan *reproducible*.
+- **Deployment produksi:** Selalu pin tag SemVer permanen seperti `ghcr.io/kevinap29/vaultra:1.0.2` (default di `deploy/docker-compose.yml`) dan `qdrant/qdrant:v1.21.0`, atau digest `@sha256:...` agar rollout konsisten dan *reproducible*.
 - **Percobaan lokal & Ollama:** Snippet starter Docker di Dasbor menampilkan `ghcr.io/kevinap29/vaultra:latest` agar pengguna baru mudah mencoba rilis terbaru, sementara profil opsional `ollama` memakai `ollama/ollama:latest` untuk langsung mendukung model embedding terbaru.
 
 ## VPS Ubuntu Produksi (systemd --user & Reverse Proxy) {#ubuntu-vps-systemd}
@@ -318,7 +318,7 @@ npm --prefix frontend ci
 npm --prefix frontend run check
 npm --prefix frontend run build
 
-# 3. Build & jalankan seluruh suite pengujian .NET 10 (78/78 lulus)
+# 3. Build & jalankan seluruh suite pengujian .NET 10 (85/85 lulus)
 dotnet build VaultraMcp.slnx -c Release
 dotnet test VaultraMcp.slnx -c Release --no-build
 

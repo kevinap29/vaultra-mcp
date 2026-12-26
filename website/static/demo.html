@@ -89,7 +89,7 @@
           <span id="header-logo-slot" class="w-7 h-7 rounded-lg bg-indigo-500/10 border border-indigo-500/30 flex items-center justify-center shrink-0 group-hover:border-indigo-400 transition-colors"></span>
           <span class="flex items-baseline gap-1.5 min-w-0">
             <span class="text-sm font-semibold tracking-tight text-zinc-900 dark:text-zinc-100 truncate">Vaultra MCP</span>
-            <span class="hidden sm:inline text-[10px] font-mono px-1.5 py-0.5 rounded bg-indigo-500/10 text-indigo-600 dark:text-indigo-300 border border-indigo-500/20" title="Running server version">v1.0.0</span>
+            <span class="hidden sm:inline text-[10px] font-mono px-1.5 py-0.5 rounded bg-indigo-500/10 text-indigo-600 dark:text-indigo-300 border border-indigo-500/20" title="Running server version">v1.0.2</span>
           </span>
         </button>
 
@@ -272,7 +272,7 @@
           <div>
             <div class="flex items-center gap-2">
               <h2 class="text-base font-semibold tracking-tight text-zinc-900 dark:text-zinc-100">Vaultra MCP</h2>
-              <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-indigo-500/10 text-indigo-600 dark:text-indigo-300 border border-indigo-500/20">v1.0.0</span>
+              <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-indigo-500/10 text-indigo-600 dark:text-indigo-300 border border-indigo-500/20">v1.0.2</span>
             </div>
             <p class="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">Pluggable, Local-First Memory Vault for AI Agents.</p>
           </div>
@@ -287,7 +287,7 @@
         </div>
         <div class="flex items-center justify-between">
           <span class="text-zinc-500 dark:text-zinc-400">Server Version</span>
-          <span class="font-mono text-zinc-700 dark:text-zinc-300">v1.0.0</span>
+          <span class="font-mono text-zinc-700 dark:text-zinc-300">v1.0.2</span>
         </div>
         <div class="flex items-center justify-between">
           <span class="text-zinc-500 dark:text-zinc-400">Transport Binding</span>
@@ -1004,7 +1004,7 @@
         const embed = EMBEDDING_OPTIONS.find((e) => e.id === state.selectedEmbedId) || EMBEDDING_OPTIONS[0];
         const left = document.getElementById('status-bar-left');
         left.replaceChildren(
-          el('span', { className: 'text-indigo-600 dark:text-indigo-300', textContent: 'Vaultra v1.0.0' }),
+          el('span', { className: 'text-indigo-600 dark:text-indigo-300', textContent: 'Vaultra v1.0.2' }),
           el('span', { className: 'text-zinc-300 dark:text-zinc-700', textContent: '|' }),
           el('span', { textContent: `Store: ${preset.badgeText}` }),
           el('span', { className: 'text-zinc-300 dark:text-zinc-700', textContent: '|' }),
@@ -1833,7 +1833,7 @@
         wrap.appendChild(
           el('div', { className: 'flex items-center justify-between gap-2 px-1' }, [
             el('span', { className: 'text-xs font-semibold tracking-tight text-zinc-900 dark:text-zinc-100', textContent: 'Active Stack & Runtime' }),
-            el('span', { className: 'text-[11px] font-mono px-2 py-0.5 rounded bg-indigo-500/10 text-indigo-600 dark:text-indigo-300 border border-indigo-500/20', textContent: 'Server Version: v1.0.0' })
+            el('span', { className: 'text-[11px] font-mono px-2 py-0.5 rounded bg-indigo-500/10 text-indigo-600 dark:text-indigo-300 border border-indigo-500/20', textContent: 'Server Version: v1.0.2' })
           ])
         );
 

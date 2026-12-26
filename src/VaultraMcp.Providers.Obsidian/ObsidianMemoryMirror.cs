@@ -148,6 +148,59 @@ public sealed class ObsidianMemoryMirror : IMemoryMirror, IDisposable
         }
     }
 
+    public async Task OnDeletedManyAsync(string namespaceName, IReadOnlyList<string> ids, CancellationToken ct = default)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (!IsEnabled || !_options.DeleteRemovedFiles || ids is null || ids.Count == 0)
+        {
+            return;
+        }
+
+        var targetIds = new HashSet<string>(
+            ids.Where(id => !string.IsNullOrWhiteSpace(id)).Select(id => id.Trim()),
+            StringComparer.Ordinal);
+        if (targetIds.Count == 0)
+        {
+            return;
+        }
+
+        await _ioLock.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            var (mirrorRoot, targetDir) = ResolveTargetDirectory(namespaceName);
+            VaultPathGuard.EnsureNoSymlinkEscape(mirrorRoot, targetDir, allowExactRoot: true);
+            if (!Directory.Exists(targetDir))
+            {
+                return;
+            }
+
+            // Single directory scan strictly enforcing managed-frontmatter provenance (id: + stored_by:/stored_at:)
+            // so unrelated human Zettelkasten/Templater notes are NEVER deleted.
+            var managedMap = await ScanManagedFilesAsync(mirrorRoot, targetDir, ct).ConfigureAwait(false);
+            foreach (var id in targetIds)
+            {
+                if (managedMap.TryGetValue(id, out var existingPath) && File.Exists(existingPath))
+                {
+                    VaultPathGuard.EnsureNoSymlinkEscape(mirrorRoot, existingPath);
+                    File.Delete(existingPath);
+                    managedMap.Remove(id);
+                }
+            }
+
+            UpdateState(DateTime.UtcNow, managedMap.Count, lastError: null);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            _logger.LogWarning(ex, "Obsidian mirror batch delete failed for {Count} records.", targetIds.Count);
+            UpdateError($"Mirror batch delete failed ({ex.GetType().Name}).");
+            throw;
+        }
+        finally
+        {
+            _ioLock.Release();
+        }
+    }
+
     public async Task<MirrorSyncSummaryDto> FullSyncAsync(
         IMemoryStore primaryStore,
         string namespaceName,

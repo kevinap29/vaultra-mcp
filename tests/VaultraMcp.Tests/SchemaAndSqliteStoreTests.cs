@@ -303,4 +303,72 @@ public sealed class SchemaAndSqliteStoreTests
             }
         }
     }
+
+    [Fact]
+    public async Task SqliteMemoryStore_DeleteManyAsync_RemovesMemoriesVectorsLinksAndKeepsFts5Integrity()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"vaultra-sqlite-batchdel-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        var dbPath = Path.Combine(tempDir, "vaultra-store.db");
+
+        try
+        {
+            var opts = new VaultraOptions();
+            opts.Storage.Provider = VaultraConstants.StorageProviders.Sqlite;
+            opts.Storage.DefaultNamespace = "default";
+            opts.Storage.Sqlite.DbPath = dbPath;
+
+            using var store = new SqliteMemoryStore(Options.Create(opts), NullLogger<SqliteMemoryStore>.Instance);
+
+            // Empty list returns 0
+            Assert.Equal(0, await store.DeleteManyAsync("default", []));
+
+            // EnsureNamespace registers explicit empty namespace while unknown returns null
+            Assert.Null(await store.GetNamespaceInfoAsync("never-created"));
+            await store.EnsureNamespaceAsync("team-beta", null);
+            var teamNs = await store.GetNamespaceInfoAsync("team-beta");
+            Assert.NotNull(teamNs);
+            Assert.Equal(0, teamNs.Count);
+
+            var id1 = UuidV5Helper.ComputeMemoryPointId("note", "repo", ".", "Batch item 1", "b1");
+            var id2 = UuidV5Helper.ComputeMemoryPointId("note", "repo", ".", "Batch item 2", "b2");
+            var id3 = UuidV5Helper.ComputeMemoryPointId("note", "repo", ".", "Batch item 3", "b3");
+
+            foreach (var (id, doc, link) in new[] { (id1, "First batch doc", "LinkA"), (id2, "Second batch doc", "LinkB"), (id3, "Third batch doc", "LinkC") })
+            {
+                await store.UpsertAsync(
+                    "default",
+                    new MemoryRecord(id, "default", null, doc, "note", "repo", ".", ["batch"], id, [link], null, null, 1_700_000_500, "test"),
+                    vector: [1f, 0f, 0f, 0f]);
+            }
+
+            var deleted = await store.DeleteManyAsync("default", [id1, id2, "nonexistent-id", id1]);
+            Assert.Equal(2, deleted);
+            Assert.Null(await store.GetByIdAsync("default", id1));
+            Assert.Null(await store.GetByIdAsync("default", id2));
+            Assert.NotNull(await store.GetByIdAsync("default", id3));
+
+            await using var conn = new SqliteConnection($"Data Source={dbPath}");
+            await conn.OpenAsync();
+            await using var cmd = conn.CreateCommand();
+            cmd.CommandText = "INSERT INTO memories_fts(memories_fts) VALUES('integrity-check');";
+            await cmd.ExecuteNonQueryAsync();
+
+            cmd.CommandText = "SELECT COUNT(*) FROM memory_links WHERE source_id IN (@p1, @p2);";
+            cmd.Parameters.AddWithValue("@p1", id1);
+            cmd.Parameters.AddWithValue("@p2", id2);
+            Assert.Equal(0L, Convert.ToInt64(await cmd.ExecuteScalarAsync()));
+
+            cmd.CommandText = "SELECT COUNT(*) FROM memory_vectors WHERE memory_id IN (@p1, @p2);";
+            Assert.Equal(0L, Convert.ToInt64(await cmd.ExecuteScalarAsync()));
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
+    }
 }

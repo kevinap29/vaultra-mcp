@@ -242,6 +242,100 @@ public sealed class ObsidianProviderTests
             }
         }
     }
+
+    [Fact]
+    public async Task ObsidianProvider_ModeAAndModeB_DeleteManyAndOnDeletedMany_PreserveHumanNotesAndFtsIntegrity()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"vaultra-obsidian-batch-{Guid.NewGuid():N}");
+        var vaultPath = Path.Combine(tempDir, "Vault");
+        var mirrorDir = Path.Combine(tempDir, "Mirror");
+        var sidecarPath = Path.Combine(tempDir, "obsidian-sidecar.db");
+        Directory.CreateDirectory(vaultPath);
+        Directory.CreateDirectory(mirrorDir);
+
+        try
+        {
+            var opts = new VaultraOptions();
+            opts.Storage.Provider = VaultraConstants.StorageProviders.Obsidian;
+            opts.Storage.DefaultNamespace = "default";
+            opts.Storage.Obsidian.VaultPath = vaultPath;
+            opts.Storage.Obsidian.MemorySubfolder = "Vaultra";
+            opts.Storage.Obsidian.SidecarIndexPath = sidecarPath;
+            opts.Storage.Obsidian.WatchFileChanges = false;
+            opts.Mirror.Obsidian.Enabled = true;
+            opts.Mirror.Obsidian.TargetPath = mirrorDir;
+            opts.Mirror.Obsidian.DeleteRemovedFiles = true;
+
+            var fakeEmbed = new DeterministicTestEmbeddingProvider();
+            using var store = new ObsidianMemoryStore(Options.Create(opts), fakeEmbed, NullLogger<ObsidianMemoryStore>.Instance);
+            using var mirror = new ObsidianMemoryMirror(Options.Create(opts), NullLogger<ObsidianMemoryMirror>.Instance);
+
+            // EnsureNamespace persists folder & GetNamespaceInfoAsync returns null for missing namespaces
+            Assert.Null(await store.GetNamespaceInfoAsync("nonexistent-ns"));
+            await store.EnsureNamespaceAsync("team-obsidian", null);
+            var ensured = await store.GetNamespaceInfoAsync("team-obsidian");
+            Assert.NotNull(ensured);
+            Assert.Equal(0, ensured.Count);
+
+            var id1 = UuidV5Helper.ComputeMemoryPointId("decision", "vaultra", ".", "Obs 1", "obs-1");
+            var id2 = UuidV5Helper.ComputeMemoryPointId("pattern", "vaultra", ".", "Obs 2", "obs-2");
+            var id3 = UuidV5Helper.ComputeMemoryPointId("note", "vaultra", ".", "Obs 3", "obs-3");
+
+            var records = new[]
+            {
+                new MemoryRecord(id1, "default", null, "First obsidian record.", "decision", "vaultra", ".", ["o1"], "obs-1", [], null, null, 1_735_200_100, "test"),
+                new MemoryRecord(id2, "default", null, "Second obsidian record.", "pattern", "vaultra", ".", ["o2"], "obs-2", [], null, null, 1_735_200_200, "test"),
+                new MemoryRecord(id3, "default", null, "Third obsidian record.", "note", "vaultra", ".", ["o3"], "obs-3", [], null, null, 1_735_200_300, "test")
+            };
+
+            // Plant human + Zettelkasten notes in mirror directory
+            var humanPath = Path.Combine(mirrorDir, "Human.md");
+            var zettelPath = Path.Combine(mirrorDir, "Zettel.md");
+            await File.WriteAllTextAsync(humanPath, "# Human Note\n\nUntouched.");
+            await File.WriteAllTextAsync(zettelPath, "---\nid: 2026122601\ntags: [human]\n---\n\nZettelkasten note.");
+
+            foreach (var rec in records)
+            {
+                await store.UpsertAsync("default", rec, null);
+                await mirror.OnStoredAsync("default", rec);
+            }
+
+            var memoryDir = Path.Combine(vaultPath, "Vaultra");
+            Assert.Equal(3, Directory.GetFiles(memoryDir, "*.md").Length);
+            Assert.Equal(5, Directory.GetFiles(mirrorDir, "*.md").Length);
+
+            // Mode A DeleteManyAsync removes id1 & id2 files + sidecar rows, leaves id3 intact, passes FTS5 integrity check
+            Assert.Equal(0, await store.DeleteManyAsync("default", []));
+            var deletedCount = await store.DeleteManyAsync("default", [id1, id2, "missing-id", id1]);
+            Assert.Equal(2, deletedCount);
+            Assert.Single(Directory.GetFiles(memoryDir, "*.md"));
+            Assert.Null(await store.GetByIdAsync("default", id1));
+            Assert.Null(await store.GetByIdAsync("default", id2));
+            Assert.NotNull(await store.GetByIdAsync("default", id3));
+
+            await using (var conn = new SqliteConnection($"Data Source={sidecarPath}"))
+            {
+                await conn.OpenAsync();
+                await using var cmd = conn.CreateCommand();
+                cmd.CommandText = "INSERT INTO obsidian_fts(obsidian_fts) VALUES('integrity-check');";
+                await cmd.ExecuteNonQueryAsync();
+            }
+
+            // Mode B OnDeletedManyAsync removes id1 & id2 managed files in single scan, preserving id3 + human + Zettelkasten notes!
+            await mirror.OnDeletedManyAsync("default", [id1, id2, "2026122601"]);
+            Assert.True(File.Exists(humanPath));
+            Assert.True(File.Exists(zettelPath));
+            Assert.Equal(3, Directory.GetFiles(mirrorDir, "*.md").Length); // id3 + Human.md + Zettel.md
+        }
+        finally
+        {
+            SqliteConnection.ClearAllPools();
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
+    }
 }
 
 internal sealed class DeterministicTestEmbeddingProvider : IEmbeddingProvider

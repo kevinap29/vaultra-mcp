@@ -94,4 +94,6 @@ public interface IMemoryStore
     Task UpsertAsync(string namespaceName, MemoryRecord record, float[]? vector, CancellationToken ct = default);
 
     Task<bool> DeleteAsync(string namespaceName, string id, CancellationToken ct = default);
+
+    Task<int> DeleteManyAsync(string namespaceName, IReadOnlyList<string> ids, CancellationToken ct = default);
 }

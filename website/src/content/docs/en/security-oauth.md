@@ -147,12 +147,12 @@ In addition, SecretGuard dynamically blocks any custom token matching configured
 
 ## 4-Layer Guarded memory_forget {#memory-forget-guardrails}
 
-AI agents cannot silently wipe your vault. Every `memory_forget` call passes through four strict guards:
+AI agents cannot silently wipe your vault. Every `memory_forget` and `memory_forget_batch` call passes through four strict guards:
 
 1. **Master Switch (`allow_remote_delete`):** Disabled (`OFF`) by default in SQLite `app_settings`. Remote MCP callers receive `REMOTE_DELETE_DISABLED` (`HTTP 403`) until you explicitly toggle it ON in the Dashboard. Local `--stdio` callers can optionally enable `Vaultra.AllowStdioDelete = true` in `vaultra.json`.
-2. **ID Validation:** Rejects empty IDs, control characters, `..` traversal, and non-UUID values when the active storage provider sets `RequiresUuidIds = true`.
-3. **Existence Verification:** Confirms the target record exists in the target namespace (`NOT_FOUND` otherwise).
-4. **Two-Step Confirmation:** Calling `memory_forget` with `confirm: false` (default) returns `status: "confirmation_required"` and a 240-character `document_preview`. Permanent deletion executes only when re-invoked with `confirm: true`.
+2. **Namespace & ID Validation:** Rejects `browse_only` targets (`NAMESPACE_BROWSE_ONLY`), empty/oversized ID lists (`1..50` for batch), control characters, `..` traversal, and non-UUID values when the active storage provider sets `RequiresUuidIds = true`.
+3. **Existence Verification:** Confirms the target record(s) exist in the target namespace (`NOT_FOUND` if none match; partial batch matches report missing IDs in `not_found_ids`).
+4. **Two-Step Confirmation:** Calling `memory_forget` or `memory_forget_batch` with `confirm: false` (default) returns `status: "confirmation_required"` and 240-character `document_preview` entries. Permanent deletion executes only when re-invoked with `confirm: true`.
 
 ## Obsidian VaultPathGuard {#obsidian-vault-path-guard}
 

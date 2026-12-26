@@ -125,8 +125,8 @@ Use `Preset` as a shorthand (`bge-small-en-v1.5`, `nomic-embed-text`, `gemini-em
 ## 4. Building a Custom Community Provider
 
 Reference `VaultraMcp.Abstractions` (zero ASP.NET Core or EF Core dependencies) and implement:
-- `IMemoryStore` (declare exact capabilities via `MemoryStoreCapabilities`)
+- `IMemoryStore` (declare exact capabilities via `MemoryStoreCapabilities`, including `BrowseAsync`, `GetByIdAsync`, `DeleteAsync`, `DeleteManyAsync`, `ListNamespacesAsync`, `GetNamespaceInfoAsync`, and `EnsureNamespaceAsync`)
 - `IEmbeddingProvider` (implement `EmbedAsync(string text, EmbeddingPurpose purpose, CancellationToken ct)`)
-- `IMemoryMirror` (hook `OnStoredAsync`, `OnDeletedAsync`, `FullSyncAsync`)
+- `IMemoryMirror` (hook `OnStoredAsync`, `OnDeletedAsync`, `OnDeletedManyAsync`, `FullSyncAsync`)
 
 Register your provider in `src/VaultraMcp.Server/ServiceCollectionExtensions.cs` and add xUnit coverage in `tests/VaultraMcp.Tests/`.

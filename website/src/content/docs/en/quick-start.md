@@ -77,7 +77,7 @@ vaultra --version
 ```
 
 ```text
-vaultra v1.0.0
+vaultra v1.0.2
 ```
 
 > **Tip:** Prefer containers? Skip the local binary and jump to the Docker Compose profiles in [Installation, Self-Update & VPS](../installation-update/).
@@ -200,7 +200,7 @@ curl -fsS http://127.0.0.1:8100/healthz
 ```json
 {
   "status": "ok",
-  "version": "1.0.0",
+  "version": "1.0.2",
   "controlPlane": "ok",
   "storageProvider": "sqlite",
   "storageHealthy": true,

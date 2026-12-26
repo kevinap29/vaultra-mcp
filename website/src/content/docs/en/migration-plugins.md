@@ -145,6 +145,8 @@ public interface IMemoryStore
     Task UpsertAsync(string namespaceName, MemoryRecord record, float[]? vector, CancellationToken ct = default);
 
     Task<bool> DeleteAsync(string namespaceName, string id, CancellationToken ct = default);
+
+    Task<int> DeleteManyAsync(string namespaceName, IReadOnlyList<string> ids, CancellationToken ct = default);
 }
 ```
 
@@ -227,6 +229,8 @@ public interface IMemoryMirror
 
     Task OnDeletedAsync(string namespaceName, string id, CancellationToken ct = default);
 
+    Task OnDeletedManyAsync(string namespaceName, IReadOnlyList<string> ids, CancellationToken ct = default);
+
     Task<MirrorSyncSummaryDto> FullSyncAsync(
         IMemoryStore primaryStore,
         string namespaceName,
@@ -234,7 +238,7 @@ public interface IMemoryMirror
 }
 ```
 
-Mirror failures during `memory_store` and `memory_forget` are treated as non-fatal and logged cleanly to the Audit Log so primary storage durability is never compromised.
+Mirror failures during `memory_store`, `memory_forget`, and `memory_forget_batch` are treated as non-fatal and logged cleanly to the Audit Log so primary storage durability is never compromised.
 
 ## Registering & Testing Custom Providers {#registering-and-testing-plugins}
 
@@ -264,7 +268,7 @@ services.AddSingleton<IMemoryStore>(sp =>
 });
 ```
 
-4. Add xUnit coverage in `tests/VaultraMcp.Tests/` (verifying health, upsert, search, browse, delete, and security boundaries) and confirm the full suite stays green (baseline **78/78 tests passing**):
+4. Add xUnit coverage in `tests/VaultraMcp.Tests/` (verifying health, upsert, search, browse, delete, and security boundaries) and confirm the full suite stays green (baseline **85/85 tests passing**):
 
 ```bash
 dotnet build VaultraMcp.slnx -c Release

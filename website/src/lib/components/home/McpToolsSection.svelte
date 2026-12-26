@@ -18,22 +18,26 @@
 			<p class={SECTION_DESC}>{t.toolsSub}</p>
 		</div>
 
-		<div class="grid grid-cols-1 gap-6 lg:grid-cols-[300px_minmax(0,1fr)]">
-			<div class="flex flex-col gap-2" role="tablist" aria-label="MCP Tools">
+		<div class="grid grid-cols-1 items-start gap-5 lg:grid-cols-[336px_minmax(0,1fr)]">
+			<div
+				class="grid grid-cols-1 gap-1.5 sm:grid-cols-2 lg:flex lg:flex-col"
+				role="tablist"
+				aria-label="MCP Tools"
+			>
 				{#each MCP_TOOLS as tool (tool.name)}
 					<button
 						type="button"
 						role="tab"
 						aria-selected={selectedTool === tool.name}
-						class="flex w-full cursor-pointer items-center justify-between rounded-xl border p-3.5 text-left transition-colors {selectedTool ===
+						class="flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left transition-colors {selectedTool ===
 						tool.name
 							? 'border-indigo-500 bg-indigo-500/10 text-zinc-950 dark:border-vaultra-indigo dark:bg-indigo-500/15 dark:text-zinc-100'
 							: 'border-zinc-200 bg-white text-zinc-700 hover:border-zinc-300 dark:border-zinc-800 dark:bg-obsidian-surface dark:text-zinc-300 dark:hover:border-zinc-700'}"
 						onclick={() => (selectedTool = tool.name)}
 					>
-						<span class="font-mono text-sm font-bold">{tool.name}</span>
+						<span class="truncate font-mono text-[13px] font-bold">{tool.name}</span>
 						<span
-							class="rounded-full border border-zinc-300 px-2 py-0.5 font-mono text-[10px] font-semibold text-zinc-500 dark:border-zinc-700 dark:text-zinc-400"
+							class="shrink-0 rounded-full border border-zinc-300 px-2 py-0.5 font-mono text-[10px] font-semibold text-zinc-500 dark:border-zinc-700 dark:text-zinc-400"
 						>
 							{tool.badge}
 						</span>
@@ -72,14 +76,14 @@
 							{t.toolsReqLabel}
 						</div>
 						<pre
-							class="overflow-x-auto rounded-lg bg-zinc-50 p-3 font-mono text-xs leading-relaxed text-zinc-800 dark:bg-obsidian-code dark:text-zinc-200">{currentTool.req}</pre>
+							class="max-h-[400px] overflow-auto rounded-lg bg-zinc-50 p-3 font-mono text-xs leading-relaxed text-zinc-800 dark:bg-obsidian-code dark:text-zinc-200">{currentTool.req}</pre>
 					</div>
 					<div class="min-w-0 p-4">
 						<div class="mb-2 font-mono text-[11px] font-semibold tracking-wider text-zinc-500 uppercase">
 							{t.toolsResLabel}
 						</div>
 						<pre
-							class="overflow-x-auto rounded-lg bg-zinc-50 p-3 font-mono text-xs leading-relaxed text-emerald-700 dark:bg-obsidian-code dark:text-emerald-300">{currentTool.res}</pre>
+							class="max-h-[400px] overflow-auto rounded-lg bg-zinc-50 p-3 font-mono text-xs leading-relaxed text-emerald-700 dark:bg-obsidian-code dark:text-emerald-300">{currentTool.res}</pre>
 					</div>
 				</div>
 			</div>

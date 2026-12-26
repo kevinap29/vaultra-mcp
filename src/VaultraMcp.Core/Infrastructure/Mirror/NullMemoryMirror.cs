@@ -25,6 +25,9 @@ public sealed class NullMemoryMirror : IMemoryMirror
     public Task OnDeletedAsync(string namespaceName, string id, CancellationToken ct = default) =>
         Task.CompletedTask;
 
+    public Task OnDeletedManyAsync(string namespaceName, IReadOnlyList<string> ids, CancellationToken ct = default) =>
+        Task.CompletedTask;
+
     public Task<MirrorSyncSummaryDto> FullSyncAsync(
         IMemoryStore primaryStore,
         string namespaceName,

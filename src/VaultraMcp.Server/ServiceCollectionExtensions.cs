@@ -73,6 +73,11 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IRequestHandler<ForgetMemoryCommand, Result<MemoryForgetResponseDto>>, ForgetMemoryHandler>();
         services.AddScoped<IRequestHandler<DeleteAdminMemoryCommand, Result<MemoryForgetResponseDto>>, DeleteAdminMemoryHandler>();
         services.AddScoped<IRequestHandler<GetMemoryStatusQuery, Result<MemoryStatusDto>>, GetMemoryStatusHandler>();
+        services.AddScoped<IRequestHandler<ListMcpMemoriesQuery, Result<MemoryListResponseDto>>, ListMcpMemoriesHandler>();
+        services.AddScoped<IRequestHandler<GetMemoryByIdQuery, Result<MemoryGetResponseDto>>, GetMemoryByIdHandler>();
+        services.AddScoped<IRequestHandler<ForgetMemoryBatchCommand, Result<MemoryForgetBatchResponseDto>>, ForgetMemoryBatchHandler>();
+        services.AddScoped<IRequestHandler<ListMcpNamespacesQuery, Result<MemoryNamespacesResponseDto>>, ListMcpNamespacesHandler>();
+        services.AddScoped<IRequestHandler<EnsureNamespaceCommand, Result<MemoryNamespaceCreateResponseDto>>, EnsureNamespaceHandler>();
 
         // Admin VSA Handlers
         services.AddScoped<IRequestHandler<GetOverviewQuery, Result<OverviewDto>>, GetOverviewHandler>();

@@ -53,7 +53,7 @@ public static class StdioHostRunner
                 options.ServerInfo = new() { Name = "vaultra", Version = VaultraVersion.Current };
                 options.ServerInstructions = VaultraMcpTools.ServerInstructions;
             })
-            .WithTools<VaultraMcpTools>();
+            .AddVaultraMcpTools();
 
         if (inputStream is not null && outputStream is not null)
         {

@@ -8,7 +8,7 @@ import type {
 export const APP_VERSION: string =
 	typeof __APP_VERSION__ === 'string' && __APP_VERSION__.trim().length > 0
 		? __APP_VERSION__.trim()
-		: '1.0.0';
+		: '1.0.2';
 
 export const THEME_STORAGE_KEY = 'vaultra_theme';
 export const DEFAULT_PRIMARY_NAMESPACE = 'default';

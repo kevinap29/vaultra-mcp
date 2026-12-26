@@ -575,10 +575,10 @@ with tarfile.open(archive_path, "r:gz") as tf:
             norm = norm[2:]
         norm = norm.rstrip("/")
 
-        if not norm:
+        if not norm or norm == ".":
             if member.isdir():
                 continue
-            raise SystemExit(f"Error: Bundle archive rejected: empty entry '{member.name}'.")
+            raise SystemExit(f"Error: Bundle archive rejected: invalid entry '{member.name}'.")
 
         segments = norm.split("/")
         first_seg = segments[0]
@@ -690,10 +690,19 @@ PY
     ' "$verbose_list"
 
     awk -v manifest_name="$MANIFEST_FILE_NAME" '
+        BEGIN { vcount = 0; ncount = 0; failed = 0 }
+        NR == FNR {
+            ftypes[NR] = substr($1, 1, 1)
+            vcount = NR
+            next
+        }
         {
+            ncount++
+            ftype = ftypes[ncount]
             raw = $0
             if (raw ~ /[\001-\037\177]/ || raw ~ /^\// || raw ~ /^\\/ || raw ~ /:/) {
                 printf("Error: Bundle archive rejected by Tar-Slip guard: unsafe entry '\''%s'\''.\n", raw) > "/dev/stderr"
+                failed = 1
                 exit 1
             }
             norm = raw
@@ -702,20 +711,33 @@ PY
                 norm = substr(norm, 3)
             }
             sub(/\/+$/, "", norm)
-            if (norm == "") next
+            if (norm == "" || norm == ".") {
+                if (ftype == "d") next
+                printf("Error: Bundle archive rejected: invalid entry '\''%s'\''.\n", raw) > "/dev/stderr"
+                failed = 1
+                exit 1
+            }
             n = split(norm, segs, "/")
             if (norm == manifest_name || segs[1] ~ /^\.old-/ || segs[1] ~ /^\.staging-/) {
                 printf("Error: Bundle archive rejected: reserved entry '\''%s'\''.\n", raw) > "/dev/stderr"
+                failed = 1
                 exit 1
             }
             for (k = 1; k <= n; k++) {
                 if (segs[k] == "" || segs[k] == "." || segs[k] == "..") {
                     printf("Error: Bundle archive rejected: invalid path segment in '\''%s'\''.\n", raw) > "/dev/stderr"
+                    failed = 1
                     exit 1
                 }
             }
         }
-    ' "$names_list"
+        END {
+            if (!failed && vcount != ncount) {
+                printf("Error: Bundle archive rejected: entry count mismatch.\n") > "/dev/stderr"
+                exit 1
+            }
+        }
+    ' "$verbose_list" "$names_list"
 
     tar -xzf "$archive_path" -C "$extract_dir"
 

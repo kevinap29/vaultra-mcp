@@ -71,7 +71,7 @@ Customize installation paths, target versions, or authenticate against private m
 
 | Variable | Default | Purpose |
 | :--- | :--- | :--- |
-| `VAULTRA_VERSION` | `latest` | Pin a specific release tag (for example `v1.0.0`). |
+| `VAULTRA_VERSION` | `latest` | Pin a specific release tag (for example `v1.0.2`). |
 | `VAULTRA_INSTALL_DIR` | `%LOCALAPPDATA%\Vaultra\bin` (Win) / `~/.local/share/vaultra/bin` (Unix) | Directory containing the `vaultra` binary and `db/migrations/`. |
 | `VAULTRA_BIN_DIR` | `~/.local/bin` (Unix only) | Directory where the `vaultra` `exec` wrapper is placed. |
 | `VAULTRA_REPO` | `kevinap29/vaultra` | Override `owner/repo` for private forks or mirrors. |
@@ -88,7 +88,7 @@ VAULTRA_GITHUB_TOKEN -> GITHUB_TOKEN -> GH_TOKEN
 **Example (installing a pinned version with a GitHub token on Linux/macOS):**
 
 ```bash
-export VAULTRA_VERSION="v1.0.0"
+export VAULTRA_VERSION="v1.0.2"
 export VAULTRA_GITHUB_TOKEN="<YOUR_FINE_GRAINED_PAT>"
 curl -fsSL https://raw.githubusercontent.com/kevinap29/vaultra/main/scripts/install.sh | bash
 ```
@@ -98,10 +98,10 @@ curl -fsSL https://raw.githubusercontent.com/kevinap29/vaultra/main/scripts/inst
 ## Manual Archive Installation (Offline / Air-Gapped) {#manual-archive-install}
 
 1. Download the archive for your platform from `https://github.com/kevinap29/vaultra/releases` alongside `SHA256SUMS.txt`:
-   - `vaultra-v1.0.0-win-x64.zip`
-   - `vaultra-v1.0.0-linux-x64.tar.gz`
-   - `vaultra-v1.0.0-linux-arm64.tar.gz`
-   - `vaultra-v1.0.0-osx-arm64.tar.gz`
+   - `vaultra-v1.0.2-win-x64.zip`
+   - `vaultra-v1.0.2-linux-x64.tar.gz`
+   - `vaultra-v1.0.2-linux-arm64.tar.gz`
+   - `vaultra-v1.0.2-osx-arm64.tar.gz`
 2. Verify the archive checksum before extraction:
 
 ```bash
@@ -111,7 +111,7 @@ sha256sum -c SHA256SUMS.txt --ignore-missing
 
 ```powershell
 # Windows PowerShell
-Get-FileHash .\vaultra-v1.0.0-win-x64.zip -Algorithm SHA256
+Get-FileHash .\vaultra-v1.0.2-win-x64.zip -Algorithm SHA256
 ```
 
 3. Extract the archive into a dedicated folder and keep the bundled `db/migrations/` directory next to the `vaultra` binary.
@@ -132,7 +132,7 @@ vaultra update
 vaultra update --yes
 
 # Install or pin a specific SemVer release tag
-vaultra update --version v1.0.0 --yes
+vaultra update --version v1.0.2 --yes
 ```
 
 How `vaultra update` protects your installation:
@@ -180,7 +180,7 @@ curl -fsS http://127.0.0.1:8100/healthz
 
 ### Image Tags (:latest vs Pinned Versions) {#docker-image-tags}
 
-- **Production deployments:** Always pin immutable SemVer tags such as `ghcr.io/kevinap29/vaultra:1.0.0` (the default in `deploy/docker-compose.yml`) and `qdrant/qdrant:v1.21.0`, or an exact `@sha256:...` digest, for deterministic rollouts.
+- **Production deployments:** Always pin immutable SemVer tags such as `ghcr.io/kevinap29/vaultra:1.0.2` (the default in `deploy/docker-compose.yml`) and `qdrant/qdrant:v1.21.0`, or an exact `@sha256:...` digest, for deterministic rollouts.
 - **Local onboarding & Ollama:** The Dashboard's quick-start Docker snippet displays `ghcr.io/kevinap29/vaultra:latest` for frictionless trials, and the optional `ollama` profile uses `ollama/ollama:latest` so developers receive newly released embedding models without editing Compose files.
 
 ## Production Ubuntu VPS (systemd --user & Reverse Proxy) {#ubuntu-vps-systemd}
@@ -318,7 +318,7 @@ npm --prefix frontend ci
 npm --prefix frontend run check
 npm --prefix frontend run build
 
-# 3. Build & run the full .NET 10 test suite (78/78 passing)
+# 3. Build & run the full .NET 10 test suite (85/85 passing)
 dotnet build VaultraMcp.slnx -c Release
 dotnet test VaultraMcp.slnx -c Release --no-build
 

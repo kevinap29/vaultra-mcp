@@ -35,7 +35,7 @@ No `.NET SDK` or `Node.js` required.
      ```
    - Windows PowerShell:
      ```powershell
-     Get-FileHash .\vaultra-v1.0.0-win-x64.zip -Algorithm SHA256
+     Get-FileHash .\vaultra-v1.0.2-win-x64.zip -Algorithm SHA256
      ```
 3. **Extract** the archive and add the folder to your `PATH` (keep the `db/migrations/` directory next to the `vaultra` binary).
 4. **Initialize your starter config:**
@@ -106,7 +106,7 @@ Open `http://127.0.0.1:8100/dashboard` and log in with your passphrase.
 ### Why `:latest` Is Used in Optional Ollama Profile & Starter Snippets
 - `deploy/docker-compose.yml` uses `ollama/ollama:latest` in the optional local `ollama` profile so developers immediately get support for newly released local embedding models without manual compose edits.
 - The Dashboard's **Providers & Setup → Docker Compose** starter snippet shows `ghcr.io/kevinap29/vaultra:latest` so first-time users can copy-paste and try the newest release immediately.
-- **Production best practice:** Always replace `:latest` with an immutable semver tag or digest (for example `ghcr.io/kevinap29/vaultra:1.0.0`, `qdrant/qdrant:v1.21.0`, or `ollama/ollama:<specific-version>`) so upgrades are intentional and reproducible.
+- **Production best practice:** Always replace `:latest` with an immutable semver tag or digest (for example `ghcr.io/kevinap29/vaultra:1.0.2`, `qdrant/qdrant:v1.21.0`, or `ollama/ollama:<specific-version>`) so upgrades are intentional and reproducible.
 
 ---
 

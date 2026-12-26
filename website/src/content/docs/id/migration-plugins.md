@@ -145,6 +145,8 @@ public interface IMemoryStore
     Task UpsertAsync(string namespaceName, MemoryRecord record, float[]? vector, CancellationToken ct = default);
 
     Task<bool> DeleteAsync(string namespaceName, string id, CancellationToken ct = default);
+
+    Task<int> DeleteManyAsync(string namespaceName, IReadOnlyList<string> ids, CancellationToken ct = default);
 }
 ```
 
@@ -227,6 +229,8 @@ public interface IMemoryMirror
 
     Task OnDeletedAsync(string namespaceName, string id, CancellationToken ct = default);
 
+    Task OnDeletedManyAsync(string namespaceName, IReadOnlyList<string> ids, CancellationToken ct = default);
+
     Task<MirrorSyncSummaryDto> FullSyncAsync(
         IMemoryStore primaryStore,
         string namespaceName,
@@ -234,7 +238,7 @@ public interface IMemoryMirror
 }
 ```
 
-Kegagalan mirror saat `memory_store` dan `memory_forget` diperlakukan sebagai non-fatal dan dicatat bersih ke Audit Log supaya durabilitas storage utama tidak pernah terganggu.
+Kegagalan mirror saat `memory_store`, `memory_forget`, dan `memory_forget_batch` diperlakukan sebagai non-fatal dan dicatat bersih ke Audit Log supaya durabilitas storage utama tidak pernah terganggu.
 
 ## Mendaftarkan & Menguji Provider Kustom {#registering-and-testing-plugins}
 
@@ -264,7 +268,7 @@ services.AddSingleton<IMemoryStore>(sp =>
 });
 ```
 
-4. Tambahkan pengujian xUnit di `tests/VaultraMcp.Tests/` (mencakup cek kesehatan, upsert, search, browse, delete, dan guardrail keamanan) lalu pastikan seluruh suite tetap hijau (baseline **78/78 tes lulus**):
+4. Tambahkan pengujian xUnit di `tests/VaultraMcp.Tests/` (mencakup cek kesehatan, upsert, search, browse, delete, dan guardrail keamanan) lalu pastikan seluruh suite tetap hijau (baseline **85/85 tes lulus**):
 
 ```bash
 dotnet build VaultraMcp.slnx -c Release

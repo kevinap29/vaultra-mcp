@@ -1,3 +1,4 @@
+import { CHANGELOG_RELEASES } from './changelog.ts';
 import { CLI_SEARCH_COMMANDS, MCP_TOOLS } from './constants.ts';
 import type { Lang } from './i18n.ts';
 
@@ -208,26 +209,28 @@ export function searchDocs(lang: Lang, query: string): SearchMatch[] {
 				type: 'MCP Tool',
 				kind: 'doc',
 				slug: 'mcp-tools',
-				headingId: null,
+				headingId: tool.name.replace(/_/g, '-'),
 				title: tool.name,
 				sub: tool.badge
 			});
 		}
 	}
 
-	if (!q || 'changelog v1.0.0 release rilis'.includes(q) || 'v1.0.0'.includes(q)) {
-		matches.push({
-			id: 'changelog:v1.0.0',
-			type: 'Changelog',
-			kind: 'changelog',
-			slug: 'v1.0.0',
-			headingId: 'v1.0.0',
-			title: 'v1.0.0 — Initial Public Release',
-			sub:
-				lang === 'id'
-					? 'Riwayat rilis, penguatan keamanan OAuth 2.1, dan roadmap v1.1'
-					: 'Release history, OAuth 2.1 security hardening, and v1.1 roadmap'
-		});
+	for (const rel of CHANGELOG_RELEASES) {
+		const summary = rel.summary[lang];
+		const haystack =
+			`changelog release rilis ${rel.version} ${rel.date} ${rel.summary.en} ${rel.summary.id}`.toLowerCase();
+		if (!q || haystack.includes(q)) {
+			matches.push({
+				id: `changelog:${rel.id}`,
+				type: 'Changelog',
+				kind: 'changelog',
+				slug: rel.id,
+				headingId: rel.id,
+				title: `${rel.version} — ${summary}`,
+				sub: `${rel.date} · ${rel.tests} ${lang === 'id' ? 'tes' : 'tests'}`
+			});
+		}
 	}
 
 	return q ? matches.slice(0, 14) : matches.slice(0, 10);

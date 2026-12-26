@@ -13,6 +13,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Voyage AI & Cohere embedding adapters
 - Optional Notion & Knowledge Graph backend plugins
 
+## [1.0.2] - 2026-12-26
+
+### Added
+- **Full MCP Lifecycle Coverage (9 MCP Tools — up from 4):**
+  - **`memory_list`** *(ReadOnly, Idempotent)*: Paginated enumeration/browsing (`limit` `1..100`, cursor `offset`, `sort: newest | oldest | repo_asc`, filters `namespace`, `category`, `repo_name`, `include_global`, `query`) reusing `IMemoryStore.BrowseAsync`.
+  - **`memory_get`** *(ReadOnly, Idempotent)*: Exact single-record lookup by `point_id` with full metadata (`subdir`, `tags`, `links`, `topic_key`, `source_path`).
+  - **`memory_forget_batch`** *(Destructive, Idempotent)*: 4-layer guarded bulk deletion for `1..50` `point_ids` (`allow_remote_delete` / `AllowStdioDelete`, `browse_only` guard, ID validation & deduplication, two-step `confirm=false` preview returning `confirmation_required` -> `confirm=true` deletion, plus Obsidian Mode B mirror sync via `OnDeletedManyAsync` preserving human notes).
+  - **`memory_namespaces`** *(ReadOnly, Idempotent)*: List all namespaces/collections with `mode`, `writable`, `count`, vector metadata, and status, or inspect a single namespace by name.
+  - **`memory_namespace_create`** *(Idempotent)*: Idempotently create/ensure isolated namespaces (`created` | `exists`) with `SecretGuard` scanning, regex validation, and `browse_only` protection.
+- **Formal JSON Schema 2020-12 & MCP `outputSchema` / `StructuredContent`:**
+  - All 9 MCP tools emit formal JSON Schema 2020-12 input constraints (`enum`, `minimum`/`maximum`, `minLength`/`maxLength`, `minItems`/`maxItems`) via shared `VaultraMcpSchemaOptions` (`AIJsonSchemaCreateOptions.TransformSchemaNode`) on both Streamable HTTP `/mcp` and local `--stdio`.
+  - All 9 MCP tools advertise typed `outputSchema` (`UseStructuredContent = true`, `OutputSchemaType`) and return both `StructuredContent` and backward-compatible JSON `TextContentBlock`.
+  - `memory_status` now includes `delete_enabled` reflecting active caller delete permission (`allow_remote_delete` or stdio `AllowStdioDelete`).
+- **Storage & Mirror Batch Deletion Contracts:** Added `IMemoryStore.DeleteManyAsync` (`sqlite` single `BEGIN IMMEDIATE` transaction + `memory_links`/FTS5 sync, `qdrant` batch `points/delete` + `browse_only` fail-closed guard, `obsidian` `_syncLock` + `VaultPathGuard`) and `IMemoryMirror.OnDeletedManyAsync` (single-pass managed-frontmatter guard). Test suite expanded to **85/85 passing**.
+
+### Fixed
+- **Linux / macOS Installer & Self-Updater Tar Root Entry (`.`):** Fixed `scripts/install.sh` (Python `tarfile` and POSIX `awk` fallback), `scripts/install.ps1`, and `SelfUpdateCommand` (`vaultra update`) rejecting valid GNU/BSD `.tar.gz` bundles containing a leading root directory entry `.` (`invalid path segment in '.'`). Directory root entries `.` / `./` are skipped cleanly while non-directory `.`, nested `./` segments, `..` traversal, symlinks, and reserved names remain strictly blocked.
+
+## [1.0.1] - 2026-12-26
+
+### Added
+- **MCP Tool Annotations & Rich TDQS Descriptions:** Added MCP `ReadOnly`, `Destructive`, `Idempotent`, and `OpenWorld` annotations, detailed tool/parameter descriptions, and `ListToolsAsync` assertions for all MCP tools.
+- **CodeQL SAST Workflow & Glama.ai Ownership:** Added `.github/workflows/codeql.yml` for automated C#/JS/TS static security analysis, `glama.json` verified ownership, Glama MCP score badge/backlink, and GitHub Sponsors support UI & README preview.
+
+### Changed
+- **Dependency & Community Maintenance:** Updated `FluentValidation` and GitHub Actions (`setup-dotnet`, `upload-artifact`, `download-artifact`, `configure-pages`, `deploy-pages`), added canonical Apache-2.0 `LICENSE`, issue/PR templates, and Dependabot SemVer-major ignore rules.
+
 ## [1.0.0] - 2026-12-25
 
 ### Added
@@ -38,5 +65,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Open-Source Packaging, Docs Website & Bilingual Docs:**
   - Hardened 3-stage `deploy/Dockerfile` (read-only `/app` binaries, writable data/models/vault), `deploy/docker-compose.yml` (`cap_drop: [ALL]`, `no-new-privileges:true`, `sqlite` / `qdrant` / `ollama` profiles), `deploy/systemd/vaultra.service`, SHA-pinned `.github/workflows/{ci,release,pages}.yml` (with Gitleaks secret scanning, NuGet/npm vulnerability checks & GitHub Pages deployment), `.github/FUNDING.yml`, `SECURITY.md`, Apache-2.0 License, bilingual Docs & Changelog Website (`website/`), bilingual `README.md` / `README.id.md`, and step-by-step `docs/INSTALLATION.md` / `docs/INSTALLATION.id.md`.
 
-[Unreleased]: https://github.com/kevinap29/vaultra/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/kevinap29/vaultra/compare/v1.0.2...HEAD
+[1.0.2]: https://github.com/kevinap29/vaultra/compare/v1.0.1...v1.0.2
+[1.0.1]: https://github.com/kevinap29/vaultra/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/kevinap29/vaultra/releases/tag/v1.0.0

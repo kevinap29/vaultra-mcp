@@ -55,7 +55,7 @@ Most AI agent memory servers lock you into a single vector database, require hea
   - **Remote Streamable HTTP (`/mcp`) + Operator Dashboard:** Built-in OAuth 2.1 + PKCE (`S256`), Dual RFC 9728 + RFC 8414 discovery, Static Bearer PATs (`vlt_live_*` + opt-in legacy prefixes like `cmm_live_*`), real-time SSE, Audit Terminal, and One-Click Client Config Generator.
 - **Security by Default:**
   - **SecretGuard** blocks API keys, private keys, bearer headers, and internal tokens *before* embedding or storage.
-  - **4-Layer Guarded `memory_forget`:** Master `allow_remote_delete` switch (default `OFF`), ID validation, existence check, and mandatory two-step `confirm = true` preview.
+  - **4-Layer Guarded `memory_forget` & `memory_forget_batch`:** Master `allow_remote_delete` switch (default `OFF`), ID validation, existence check, `browse_only` guard, and mandatory two-step `confirm = true` preview.
   - Dynamic SHA-256 CSP, `SameSite=Strict` cookies, `IsSameOriginRequest` CSRF guard, `DirectPeerLoopbackMiddleware` IP anti-spoofing, SHA-256 token hashing only, and zero raw exception message leaks.
 
 ---
@@ -138,20 +138,27 @@ docker compose -f deploy/docker-compose.yml --profile ollama up -d
 
 > **Note on Docker Image Tags (`:latest` vs Pinned Versions):**
 > - In `deploy/docker-compose.yml`, the optional `ollama` profile uses `ollama/ollama:latest` so local developers immediately get support for newly released embedding models, and the Dashboard starter snippet displays `ghcr.io/kevinap29/vaultra:latest` for zero-friction onboarding.
-> - For **production deployments**, always pin immutable semver tags (for example `ghcr.io/kevinap29/vaultra:1.0.0`, `qdrant/qdrant:v1.21.0`, or a specific `ollama/ollama:<version>` / `@sha256:...` digest) to guarantee reproducible rollouts.
+> - For **production deployments**, always pin immutable semver tags (for example `ghcr.io/kevinap29/vaultra:1.0.2`, `qdrant/qdrant:v1.21.0`, or a specific `ollama/ollama:<version>` / `@sha256:...` digest) to guarantee reproducible rollouts.
 
 > Need full step-by-step instructions for **Prebuilt Binaries (Windows/macOS/Linux)**, **Docker**, **Build from Source**, **Ubuntu VPS (`systemd`)**, and **connecting Claude Desktop / Cursor / Antigravity / Gemini Web / Obsidian**? Read the complete [Installation Guide](docs/INSTALLATION.md) ([Panduan Instalasi Bahasa Indonesia](docs/INSTALLATION.id.md)).
 
 ---
 
-## MCP Tools
+## MCP Tools (9 Tools · JSON Schema 2020-12 + `outputSchema`)
+
+All 9 tools expose MCP annotations (`ReadOnly`, `Destructive`, `Idempotent`, `OpenWorld`), formal JSON Schema 2020-12 input constraints, typed `outputSchema`, and dual `StructuredContent` + JSON text responses.
 
 | Tool | Purpose | Key Guardrails |
 | :--- | :--- | :--- |
-| **`memory_search`** | Hybrid RRF, semantic vector, or lexical FTS5 recall with `category`, `repo_name`, `include_global`, `namespace`, `search_mode`, `limit`, `min_score`. | Graceful FTS5 fallback on SQLite/Obsidian when embeddings are disabled or unavailable. |
-| **`memory_store`** | Store or deterministically deduplicate-upsert via RFC 4122 UUIDv5 (`content`, `category`, `repo_name`, `subdir`, `tags`, `topic_key`, `links`, `namespace`). | **SecretGuard** runs before embedding/write; triggers optional one-way Obsidian mirror. |
-| **`memory_forget`** | Guarded single-record deletion (`point_id`, `confirm`, `namespace`). | Requires `allow_remote_delete = true` (default `OFF`) + two-step `confirm = true` preview. |
-| **`memory_status`** | Read-only discovery returning active storage/embedding provider, search modes, namespaces, allowed categories, mirror state, and capabilities. | Safe for agents to inspect server capabilities before storing/querying. |
+| **`memory_search`** | Hybrid RRF, semantic vector, or lexical FTS5 recall (`query`, `category`, `repo_name`, `include_global`, `namespace`, `search_mode`, `limit`, `min_score`). | Read-only; graceful FTS5 fallback on SQLite/Obsidian when embeddings are disabled or unavailable. |
+| **`memory_store`** | Store or deterministically deduplicate-upsert via RFC 4122 UUIDv5 (`content`, `category`, `repo_name`, `subdir`, `tags`, `topic_key`, `links`, `namespace`). | **SecretGuard** runs before embedding/write; rejects `browse_only`; triggers optional one-way Obsidian mirror. |
+| **`memory_list`** | Paginated enumeration/browsing without requiring a search query (`namespace`, `category`, `repo_name`, `include_global`, `query`, `sort`, `limit`, `offset`). | Read-only; cursor pagination (`next_offset`) with `newest`, `oldest`, and `repo_asc` sorting. |
+| **`memory_get`** | Exact single-record lookup by `point_id` with full metadata (`subdir`, `tags`, `links`, `topic_key`, `source_path`). | Read-only; returns `NOT_FOUND` for unknown IDs. |
+| **`memory_forget`** | Guarded single-record deletion (`point_id`, `confirm`, `namespace`). | Requires `allow_remote_delete = true` (default `OFF`) + `browse_only` guard + two-step `confirm = true` preview. |
+| **`memory_forget_batch`** | Guarded bulk deletion for `1..50` `point_ids` (`point_ids`, `confirm`, `namespace`). | Same 4-layer guard (`confirmation_required` preview -> `deleted`); prunes Obsidian mirror while protecting human notes. |
+| **`memory_namespaces`** | List all namespaces/collections (with `mode`, `writable`, `count`, vector metadata) or inspect a single `namespace`. | Read-only; safe for agents to discover available vaults/collections. |
+| **`memory_namespace_create`** | Idempotently create or ensure a named namespace (`namespace`). | Validated via regex + **SecretGuard**; rejects `browse_only` overrides. |
+| **`memory_status`** | Read-only discovery returning `version`, active storage/embedding provider, `search_modes`, `default_namespace`, `allowed_categories`, `mirror_enabled`, `delete_enabled`, and `capabilities`. | Safe for agents to inspect server capabilities before storing, querying, or deleting. |
 
 ---
 

@@ -465,14 +465,27 @@ public sealed class HttpServerAndOAuth21Tests
         }
 
         // Both vlt_live_* and cmm_live_* work cleanly against /mcp!
+        var httpToolsList = await CallMcpMethodAsync(client, vltPat, "tools/list", new { });
+        var httpTools = httpToolsList.GetProperty("tools").EnumerateArray().ToArray();
+        Assert.Equal(9, httpTools.Length);
+        var httpSearchTool = httpTools.Single(t => t.GetProperty("name").GetString() == "memory_search");
+        Assert.Equal(
+            new[] { "auto", "hybrid", "semantic", "lexical" },
+            httpSearchTool.GetProperty("inputSchema").GetProperty("properties").GetProperty("search_mode").GetProperty("enum")
+                .EnumerateArray().Select(e => e.GetString()).ToArray());
+        Assert.Equal("object", httpSearchTool.GetProperty("outputSchema").GetProperty("type").GetString());
+
         var searchWithVlt = await CallMcpToolAsync(client, vltPat, "memory_search", new { query = "mirrors to Obsidian" });
         var vltHitsText = searchWithVlt.GetProperty("content")[0].GetProperty("text").GetString()!;
         Assert.Contains(createdId, vltHitsText);
+        Assert.Equal(createdId, searchWithVlt.GetProperty("structuredContent").GetProperty("hits")[0].GetProperty("point_id").GetString());
 
         var statusWithCmm = await CallMcpToolAsync(client, legacyPat, "memory_status", new { });
         Assert.False(statusWithCmm.TryGetProperty("isError", out var isErr) && isErr.GetBoolean());
         using var cmmStatusJson = JsonDocument.Parse(statusWithCmm.GetProperty("content")[0].GetProperty("text").GetString()!);
         Assert.Equal(VaultraVersion.Current, cmmStatusJson.RootElement.GetProperty("version").GetString());
+        Assert.False(cmmStatusJson.RootElement.GetProperty("delete_enabled").GetBoolean());
+        Assert.False(statusWithCmm.GetProperty("structuredContent").GetProperty("delete_enabled").GetBoolean());
 
         // 8. SecretGuard blocks secrets over /mcp
         var blocked = await CallMcpToolAsync(client, vltPat, "memory_store", new
@@ -528,7 +541,10 @@ public sealed class HttpServerAndOAuth21Tests
         sseCts.Cancel();
     }
 
-    private static async Task<JsonElement> CallMcpToolAsync(HttpClient client, string bearerToken, string toolName, object arguments)
+    private static Task<JsonElement> CallMcpToolAsync(HttpClient client, string bearerToken, string toolName, object arguments) =>
+        CallMcpMethodAsync(client, bearerToken, "tools/call", new { name = toolName, arguments });
+
+    private static async Task<JsonElement> CallMcpMethodAsync(HttpClient client, string bearerToken, string method, object @params)
     {
         using var req = new HttpRequestMessage(HttpMethod.Post, "/mcp")
         {
@@ -536,8 +552,8 @@ public sealed class HttpServerAndOAuth21Tests
             {
                 jsonrpc = "2.0",
                 id = Random.Shared.Next(10, 99999),
-                method = "tools/call",
-                @params = new { name = toolName, arguments }
+                method,
+                @params
             })
         };
         req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", bearerToken);
