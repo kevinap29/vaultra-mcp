@@ -6,6 +6,7 @@ using Microsoft.Extensions.Options;
 using VaultraMcp.Abstractions;
 using VaultraMcp.Core.Common;
 using VaultraMcp.Core.Common.Markdown;
+using VaultraMcp.Core.Common.Security;
 
 namespace VaultraMcp.Providers.Obsidian;
 
@@ -98,7 +99,7 @@ public sealed class ObsidianMemoryMirror : IMemoryMirror, IDisposable
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
-            _logger.LogWarning(ex, "Obsidian mirror write failed for record {RecordId}.", record.Id);
+            _logger.LogWarning(ex, "Obsidian mirror write failed for record {RecordId}.", LogSanitizer.Sanitize(record.Id));
             UpdateError($"Mirror write failed ({ex.GetType().Name}).");
             throw;
         }
@@ -138,7 +139,7 @@ public sealed class ObsidianMemoryMirror : IMemoryMirror, IDisposable
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
-            _logger.LogWarning(ex, "Obsidian mirror delete failed for record {RecordId}.", id);
+            _logger.LogWarning(ex, "Obsidian mirror delete failed for record {RecordId}.", LogSanitizer.Sanitize(id));
             UpdateError($"Mirror delete failed ({ex.GetType().Name}).");
             throw;
         }
@@ -326,7 +327,7 @@ public sealed class ObsidianMemoryMirror : IMemoryMirror, IDisposable
         catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
             sw.Stop();
-            _logger.LogWarning(ex, "Obsidian mirror full sync failed for namespace {Namespace}.", ns);
+            _logger.LogWarning(ex, "Obsidian mirror full sync failed for namespace {Namespace}.", LogSanitizer.Sanitize(ns));
             UpdateError($"Mirror full sync failed ({ex.GetType().Name}).");
             throw;
         }
@@ -394,7 +395,7 @@ public sealed class ObsidianMemoryMirror : IMemoryMirror, IDisposable
 
                 if ((fileInfo.Attributes & FileAttributes.ReparsePoint) != 0 || fileInfo.LinkTarget is not null)
                 {
-                    _logger.LogWarning("Skipping symlink or reparse-point mirror file {RelativePath} during scan.", relPath);
+                    _logger.LogWarning("Skipping symlink or reparse-point mirror file {RelativePath} during scan.", LogSanitizer.Sanitize(relPath));
                     continue;
                 }
 
@@ -402,7 +403,7 @@ public sealed class ObsidianMemoryMirror : IMemoryMirror, IDisposable
                 {
                     _logger.LogWarning(
                         "Skipping oversized mirror file {RelativePath} ({FileBytes} bytes exceeds {MaxBytes} bytes limit).",
-                        relPath,
+                        LogSanitizer.Sanitize(relPath),
                         fileInfo.Length,
                         VaultPathGuard.MaxMarkdownFileBytes);
                     continue;
@@ -412,7 +413,7 @@ public sealed class ObsidianMemoryMirror : IMemoryMirror, IDisposable
             }
             catch (InvalidOperationException)
             {
-                _logger.LogWarning("Skipping symlink or reparse-point mirror file {RelativePath} during scan.", relPath);
+                _logger.LogWarning("Skipping symlink or reparse-point mirror file {RelativePath} during scan.", LogSanitizer.Sanitize(relPath));
                 continue;
             }
             catch (IOException)

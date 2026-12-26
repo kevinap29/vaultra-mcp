@@ -12,6 +12,7 @@ using ModelContextProtocol.Protocol;
 using VaultraMcp.Abstractions;
 using VaultraMcp.Core.Common;
 using VaultraMcp.Core.Common.Mediator;
+using VaultraMcp.Core.Common.Security;
 using VaultraMcp.Core.Data;
 using VaultraMcp.Core.Features.Admin;
 using VaultraMcp.Core.Features.Memories;
@@ -216,6 +217,13 @@ public sealed class CoreSlicesAndMcpToolsTests
         var (postId, postSecret) = OAuth21Service.ExtractClientCredentials(postCtx.Request, postForm);
         Assert.Equal("vlt_client_post", postId);
         Assert.Equal("vlt_sec_post", postSecret);
+
+        // LogSanitizer strips CR/LF & control characters to prevent CWE-117 log forging
+        Assert.Equal(string.Empty, LogSanitizer.Sanitize(null));
+        Assert.Equal(string.Empty, LogSanitizer.Sanitize(string.Empty));
+        Assert.Equal("project-alpha", LogSanitizer.Sanitize("project-alpha"));
+        Assert.Equal("nsFAKE LOG", LogSanitizer.Sanitize("ns\r\nFAKE LOG\t\x1b"));
+        Assert.Equal("id-123", LogSanitizer.Sanitize("id-\0\r1\n2\u00073"));
     }
 
     [Fact]

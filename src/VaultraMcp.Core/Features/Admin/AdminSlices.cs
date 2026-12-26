@@ -583,7 +583,7 @@ public sealed class TriggerMirrorSyncHandler(
         catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
             sw.Stop();
-            logger.LogWarning(ex, "Mirror full sync failed for namespace {Namespace}.", targetNs);
+            logger.LogWarning(ex, "Mirror full sync failed for namespace {Namespace}.", LogSanitizer.Sanitize(targetNs));
             await auditService.RecordAsync(
                 "Owner Dashboard",
                 VaultraConstants.AuditCategories.Mirror,

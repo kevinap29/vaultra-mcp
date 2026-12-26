@@ -244,7 +244,7 @@ public sealed class SearchMemoryHandler(
             }
             catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
             {
-                logger.LogWarning(ex, "Embedding unavailable during memory_search for namespace {Namespace}.", targetNs);
+                logger.LogWarning(ex, "Embedding unavailable during memory_search for namespace {Namespace}.", LogSanitizer.Sanitize(targetNs));
                 if (memoryStore.Capabilities.SupportsFullTextSearch &&
                     !string.Equals(requestedMode, VaultraConstants.SearchModes.Semantic, StringComparison.Ordinal))
                 {
@@ -312,7 +312,7 @@ public sealed class SearchMemoryHandler(
         catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
             sw.Stop();
-            logger.LogWarning(ex, "Storage search failed during memory_search for namespace {Namespace}.", targetNs);
+            logger.LogWarning(ex, "Storage search failed during memory_search for namespace {Namespace}.", LogSanitizer.Sanitize(targetNs));
             await auditService.RecordAsync(
                 request.ClientLabel,
                 VaultraConstants.AuditCategories.DeniedError,
@@ -456,7 +456,7 @@ public sealed class ListAdminMemoriesHandler(
                         }
                         catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
                         {
-                            logger.LogWarning(ex, "Embedding failed during admin memory search for namespace {Namespace}.", targetNs);
+                            logger.LogWarning(ex, "Embedding failed during admin memory search for namespace {Namespace}.", LogSanitizer.Sanitize(targetNs));
                             if (memoryStore.Capabilities.SupportsFullTextSearch)
                             {
                                 effectiveMode = VaultraConstants.SearchModes.Lexical;
@@ -528,7 +528,7 @@ public sealed class ListAdminMemoriesHandler(
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
-            logger.LogWarning(ex, "Storage browse/search failed for namespace {Namespace}.", targetNs);
+            logger.LogWarning(ex, "Storage browse/search failed for namespace {Namespace}.", LogSanitizer.Sanitize(targetNs));
             return Result<MemorySearchResponseDto>.Failure(
                 VaultraConstants.ErrorCodes.StorageError,
                 "Storage memory query failed. Check server logs for details.",
@@ -680,7 +680,7 @@ public sealed class StoreMemoryHandler(
         catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
             sw.Stop();
-            logger.LogWarning(ex, "Namespace inspection failed during memory_store for namespace {Namespace}.", targetNs);
+            logger.LogWarning(ex, "Namespace inspection failed during memory_store for namespace {Namespace}.", LogSanitizer.Sanitize(targetNs));
             await auditService.RecordAsync(
                 request.ClientLabel,
                 VaultraConstants.AuditCategories.DeniedError,
@@ -730,7 +730,7 @@ public sealed class StoreMemoryHandler(
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
                 {
-                    logger.LogWarning(ex, "Embedding failed during memory_store for namespace {Namespace}.", targetNs);
+                    logger.LogWarning(ex, "Embedding failed during memory_store for namespace {Namespace}.", LogSanitizer.Sanitize(targetNs));
                     if (!memoryStore.Capabilities.SupportsFullTextSearch)
                     {
                         sw.Stop();
@@ -823,7 +823,7 @@ public sealed class StoreMemoryHandler(
         catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
             sw.Stop();
-            logger.LogWarning(ex, "Storage upsert failed during memory_store for namespace {Namespace}.", targetNs);
+            logger.LogWarning(ex, "Storage upsert failed during memory_store for namespace {Namespace}.", LogSanitizer.Sanitize(targetNs));
             await auditService.RecordAsync(
                 request.ClientLabel,
                 VaultraConstants.AuditCategories.DeniedError,
@@ -849,7 +849,7 @@ public sealed class StoreMemoryHandler(
             }
             catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
             {
-                logger.LogWarning(ex, "Mirror projection failed after storing {PointId} in {Namespace}.", pointId, targetNs);
+                logger.LogWarning(ex, "Mirror projection failed after storing {PointId} in {Namespace}.", LogSanitizer.Sanitize(pointId), LogSanitizer.Sanitize(targetNs));
                 await auditService.RecordAsync(
                     $"Mirror ({memoryMirror.MirrorId})",
                     VaultraConstants.AuditCategories.Mirror,
@@ -1087,7 +1087,7 @@ public sealed class ForgetMemoryHandler(
         catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
             sw.Stop();
-            logger.LogWarning(ex, "Storage lookup failed during memory_forget for {PointId} in {Namespace}.", normalizedId, targetNs);
+            logger.LogWarning(ex, "Storage lookup failed during memory_forget for {PointId} in {Namespace}.", LogSanitizer.Sanitize(normalizedId), LogSanitizer.Sanitize(targetNs));
             await auditService.RecordAsync(
                 request.ClientLabel,
                 VaultraConstants.AuditCategories.DeniedError,
@@ -1134,7 +1134,7 @@ public sealed class ForgetMemoryHandler(
         catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
             sw.Stop();
-            logger.LogWarning(ex, "Storage delete failed during memory_forget for {PointId} in {Namespace}.", normalizedId, targetNs);
+            logger.LogWarning(ex, "Storage delete failed during memory_forget for {PointId} in {Namespace}.", LogSanitizer.Sanitize(normalizedId), LogSanitizer.Sanitize(targetNs));
             await auditService.RecordAsync(
                 request.ClientLabel,
                 VaultraConstants.AuditCategories.DeniedError,
@@ -1159,7 +1159,7 @@ public sealed class ForgetMemoryHandler(
             }
             catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
             {
-                logger.LogWarning(ex, "Mirror delete failed for {PointId} in {Namespace}.", normalizedId, targetNs);
+                logger.LogWarning(ex, "Mirror delete failed for {PointId} in {Namespace}.", LogSanitizer.Sanitize(normalizedId), LogSanitizer.Sanitize(targetNs));
                 await auditService.RecordAsync(
                     $"Mirror ({memoryMirror.MirrorId})",
                     VaultraConstants.AuditCategories.Mirror,
@@ -1238,7 +1238,7 @@ public sealed class DeleteAdminMemoryHandler(
         catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
             sw.Stop();
-            logger.LogWarning(ex, "Storage delete failed during admin_delete_memory for {PointId} in {Namespace}.", pointId, targetNs);
+            logger.LogWarning(ex, "Storage delete failed during admin_delete_memory for {PointId} in {Namespace}.", LogSanitizer.Sanitize(pointId), LogSanitizer.Sanitize(targetNs));
             await auditService.RecordAsync(
                 "Owner Dashboard",
                 VaultraConstants.AuditCategories.DeniedError,
@@ -1271,7 +1271,7 @@ public sealed class DeleteAdminMemoryHandler(
             }
             catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
             {
-                logger.LogWarning(ex, "Mirror delete failed during admin_delete_memory for {PointId}.", pointId);
+                logger.LogWarning(ex, "Mirror delete failed during admin_delete_memory for {PointId}.", LogSanitizer.Sanitize(pointId));
             }
         }
 
@@ -1474,7 +1474,7 @@ public sealed class ListMcpMemoriesHandler(
         catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
             sw.Stop();
-            logger.LogWarning(ex, "Storage browse failed during memory_list for namespace {Namespace}.", targetNs);
+            logger.LogWarning(ex, "Storage browse failed during memory_list for namespace {Namespace}.", LogSanitizer.Sanitize(targetNs));
             await auditService.RecordAsync(
                 request.ClientLabel,
                 VaultraConstants.AuditCategories.DeniedError,
@@ -1586,7 +1586,7 @@ public sealed class GetMemoryByIdHandler(
         catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
             sw.Stop();
-            logger.LogWarning(ex, "Storage lookup failed during memory_get for {PointId} in {Namespace}.", normalizedId, targetNs);
+            logger.LogWarning(ex, "Storage lookup failed during memory_get for {PointId} in {Namespace}.", LogSanitizer.Sanitize(normalizedId), LogSanitizer.Sanitize(targetNs));
             await auditService.RecordAsync(
                 request.ClientLabel,
                 VaultraConstants.AuditCategories.DeniedError,
@@ -1705,7 +1705,7 @@ public sealed class ForgetMemoryBatchHandler(
         catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
             sw.Stop();
-            logger.LogWarning(ex, "Namespace inspection failed during memory_forget_batch for {Namespace}.", targetNs);
+            logger.LogWarning(ex, "Namespace inspection failed during memory_forget_batch for {Namespace}.", LogSanitizer.Sanitize(targetNs));
             await auditService.RecordAsync(
                 request.ClientLabel,
                 VaultraConstants.AuditCategories.DeniedError,
@@ -1767,7 +1767,7 @@ public sealed class ForgetMemoryBatchHandler(
         catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
             sw.Stop();
-            logger.LogWarning(ex, "Storage lookup failed during memory_forget_batch in {Namespace}.", targetNs);
+            logger.LogWarning(ex, "Storage lookup failed during memory_forget_batch in {Namespace}.", LogSanitizer.Sanitize(targetNs));
             await auditService.RecordAsync(
                 request.ClientLabel,
                 VaultraConstants.AuditCategories.DeniedError,
@@ -1835,7 +1835,7 @@ public sealed class ForgetMemoryBatchHandler(
         catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
             sw.Stop();
-            logger.LogWarning(ex, "Storage batch delete failed during memory_forget_batch in {Namespace}.", targetNs);
+            logger.LogWarning(ex, "Storage batch delete failed during memory_forget_batch in {Namespace}.", LogSanitizer.Sanitize(targetNs));
             await auditService.RecordAsync(
                 request.ClientLabel,
                 VaultraConstants.AuditCategories.DeniedError,
@@ -1860,7 +1860,7 @@ public sealed class ForgetMemoryBatchHandler(
             }
             catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
             {
-                logger.LogWarning(ex, "Mirror batch delete failed for {Count} records in {Namespace}.", matchedIds.Length, targetNs);
+                logger.LogWarning(ex, "Mirror batch delete failed for {Count} records in {Namespace}.", matchedIds.Length, LogSanitizer.Sanitize(targetNs));
                 await auditService.RecordAsync(
                     $"Mirror ({memoryMirror.MirrorId})",
                     VaultraConstants.AuditCategories.Mirror,
@@ -2158,7 +2158,7 @@ public sealed class EnsureNamespaceHandler(
         catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
             sw.Stop();
-            logger.LogWarning(ex, "Namespace creation failed during memory_namespace_create for {Namespace}.", targetNs);
+            logger.LogWarning(ex, "Namespace creation failed during memory_namespace_create for {Namespace}.", LogSanitizer.Sanitize(targetNs));
             await auditService.RecordAsync(
                 request.ClientLabel,
                 VaultraConstants.AuditCategories.DeniedError,
