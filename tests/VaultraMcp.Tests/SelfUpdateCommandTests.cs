@@ -905,6 +905,123 @@ public sealed class SelfUpdateCommandTests
     }
 
     [Fact]
+    public async Task ArchiveExtraction_SkipsRootDotDirectoryEntriesAndRejectsNonDirDotAndNestedDot()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"vaultra-tar-rootdot-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+
+        try
+        {
+            // 1. .tar.gz with leading root directory entry "." (exact GNU/BSD tar -C dir . layout) -> succeeds cleanly!
+            var tarBareDot = Path.Combine(tempDir, "root-dot.tar.gz");
+            await File.WriteAllBytesAsync(
+                tarBareDot,
+                BuildTarGzWithCustomEntries(
+                    (TarEntryType.Directory, ".", null),
+                    (TarEntryType.Directory, "./db", null),
+                    (TarEntryType.Directory, "./db/migrations", null),
+                    (TarEntryType.RegularFile, "./vaultra", Encoding.UTF8.GetBytes("LINUX-BIN")),
+                    (TarEntryType.RegularFile, "./db/migrations/001_init.sql", Encoding.UTF8.GetBytes("SELECT 1;"))));
+            var stageBareDot = Path.Combine(tempDir, "stage-bare-dot");
+            var resBareDot = await SelfUpdateCommand.ExtractReleaseAssetsFromTarGzAsync(
+                tarBareDot, "vaultra", stageBareDot, CancellationToken.None);
+            Assert.True(resBareDot.Success, resBareDot.Error);
+            Assert.Equal("LINUX-BIN", await File.ReadAllTextAsync(Path.Combine(stageBareDot, "vaultra")));
+            Assert.Equal("SELECT 1;", await File.ReadAllTextAsync(Path.Combine(stageBareDot, "db", "migrations", "001_init.sql")));
+
+            // 2. .tar.gz with leading root directory entry "./" -> succeeds cleanly!
+            var tarDotSlash = Path.Combine(tempDir, "root-dotslash.tar.gz");
+            await File.WriteAllBytesAsync(
+                tarDotSlash,
+                BuildTarGzWithCustomEntries(
+                    (TarEntryType.Directory, "./", null),
+                    (TarEntryType.RegularFile, "./vaultra", Encoding.UTF8.GetBytes("LINUX-BIN-2")),
+                    (TarEntryType.RegularFile, "./db/migrations/001_init.sql", Encoding.UTF8.GetBytes("SELECT 2;"))));
+            var stageDotSlash = Path.Combine(tempDir, "stage-dotslash");
+            var resDotSlash = await SelfUpdateCommand.ExtractReleaseAssetsFromTarGzAsync(
+                tarDotSlash, "vaultra", stageDotSlash, CancellationToken.None);
+            Assert.True(resDotSlash.Success, resDotSlash.Error);
+            Assert.Equal("LINUX-BIN-2", await File.ReadAllTextAsync(Path.Combine(stageDotSlash, "vaultra")));
+
+            // 3. .tar.gz with NON-directory regular file named "." or "./" -> strictly rejected fail-closed!
+            var tarFileDot = Path.Combine(tempDir, "file-dot.tar.gz");
+            await File.WriteAllBytesAsync(
+                tarFileDot,
+                BuildTarGzWithCustomEntries(
+                    (TarEntryType.RegularFile, ".", Encoding.UTF8.GetBytes("evil")),
+                    (TarEntryType.RegularFile, "vaultra", Encoding.UTF8.GetBytes("bin")),
+                    (TarEntryType.RegularFile, "db/migrations/001_init.sql", Encoding.UTF8.GetBytes("SELECT 1;"))));
+            var resFileDot = await SelfUpdateCommand.ExtractReleaseAssetsFromTarGzAsync(
+                tarFileDot, "vaultra", Path.Combine(tempDir, "stage-file-dot"), CancellationToken.None);
+            Assert.False(resFileDot.Success);
+
+            var tarFileDotSlash = Path.Combine(tempDir, "file-dotslash.tar.gz");
+            await File.WriteAllBytesAsync(
+                tarFileDotSlash,
+                BuildTarGzWithCustomEntries(
+                    (TarEntryType.RegularFile, "./", Encoding.UTF8.GetBytes("evil")),
+                    (TarEntryType.RegularFile, "vaultra", Encoding.UTF8.GetBytes("bin")),
+                    (TarEntryType.RegularFile, "db/migrations/001_init.sql", Encoding.UTF8.GetBytes("SELECT 1;"))));
+            var resFileDotSlash = await SelfUpdateCommand.ExtractReleaseAssetsFromTarGzAsync(
+                tarFileDotSlash, "vaultra", Path.Combine(tempDir, "stage-file-dotslash"), CancellationToken.None);
+            Assert.False(resFileDotSlash.Success);
+
+            // 4. .tar.gz with nested "db/./migrations/001.sql" -> strictly rejected fail-closed!
+            var tarNestedDot = Path.Combine(tempDir, "nested-dot.tar.gz");
+            await File.WriteAllBytesAsync(
+                tarNestedDot,
+                BuildTarGzWithCustomEntries(
+                    (TarEntryType.RegularFile, "vaultra", Encoding.UTF8.GetBytes("bin")),
+                    (TarEntryType.RegularFile, "db/./migrations/001.sql", Encoding.UTF8.GetBytes("SELECT 1;"))));
+            var resNestedDot = await SelfUpdateCommand.ExtractReleaseAssetsFromTarGzAsync(
+                tarNestedDot, "vaultra", Path.Combine(tempDir, "stage-nested-dot"), CancellationToken.None);
+            Assert.False(resNestedDot.Success);
+
+            // 5. .zip parity: root "./" directory entry allowed; non-dir "." and nested "db/./migrations/001.sql" rejected!
+            var zipDotDir = Path.Combine(tempDir, "root-dot.zip");
+            await File.WriteAllBytesAsync(
+                zipDotDir,
+                BuildZipArchive(
+                    ("./", []),
+                    ("./vaultra.exe", Encoding.UTF8.GetBytes("WIN-BIN")),
+                    ("./db/migrations/001_init.sql", Encoding.UTF8.GetBytes("SELECT 1;"))));
+            var stageZipDot = Path.Combine(tempDir, "stage-zip-dot");
+            var resZipDot = await SelfUpdateCommand.ExtractReleaseAssetsFromZipAsync(
+                zipDotDir, "vaultra.exe", stageZipDot, CancellationToken.None);
+            Assert.True(resZipDot.Success, resZipDot.Error);
+            Assert.Equal("WIN-BIN", await File.ReadAllTextAsync(Path.Combine(stageZipDot, "vaultra.exe")));
+
+            var zipFileDot = Path.Combine(tempDir, "file-dot.zip");
+            await File.WriteAllBytesAsync(
+                zipFileDot,
+                BuildZipArchive(
+                    (".", Encoding.UTF8.GetBytes("evil")),
+                    ("vaultra.exe", Encoding.UTF8.GetBytes("WIN-BIN")),
+                    ("db/migrations/001_init.sql", Encoding.UTF8.GetBytes("SELECT 1;"))));
+            var resZipFileDot = await SelfUpdateCommand.ExtractReleaseAssetsFromZipAsync(
+                zipFileDot, "vaultra.exe", Path.Combine(tempDir, "stage-zip-file-dot"), CancellationToken.None);
+            Assert.False(resZipFileDot.Success);
+
+            var zipNestedDot = Path.Combine(tempDir, "nested-dot.zip");
+            await File.WriteAllBytesAsync(
+                zipNestedDot,
+                BuildZipArchive(
+                    ("vaultra.exe", Encoding.UTF8.GetBytes("WIN-BIN")),
+                    ("db/./migrations/001.sql", Encoding.UTF8.GetBytes("SELECT 1;"))));
+            var resZipNestedDot = await SelfUpdateCommand.ExtractReleaseAssetsFromZipAsync(
+                zipNestedDot, "vaultra.exe", Path.Combine(tempDir, "stage-zip-nested-dot"), CancellationToken.None);
+            Assert.False(resZipNestedDot.Success);
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
     public async Task SqlScriptRunner_ResolvesBaseDirectoryMigrationsAndFallsBackToEmbeddedResource()
     {
         var tempDir = Path.Combine(Path.GetTempPath(), $"vaultra-migrations-resolve-{Guid.NewGuid():N}");
@@ -977,6 +1094,27 @@ public sealed class SelfUpdateCommandTests
                 {
                     DataStream = new MemoryStream(content)
                 };
+                tar.WriteEntry(entry);
+            }
+        }
+
+        return ms.ToArray();
+    }
+
+    private static byte[] BuildTarGzWithCustomEntries(params (TarEntryType Type, string Name, byte[]? Content)[] entries)
+    {
+        using var ms = new MemoryStream();
+        using (var gzip = new GZipStream(ms, CompressionLevel.Optimal, leaveOpen: true))
+        using (var tar = new TarWriter(gzip, TarEntryFormat.Pax, leaveOpen: true))
+        {
+            foreach (var (type, name, content) in entries)
+            {
+                var entry = new PaxTarEntry(type, name);
+                if (content is not null)
+                {
+                    entry.DataStream = new MemoryStream(content);
+                }
+
                 tar.WriteEntry(entry);
             }
         }

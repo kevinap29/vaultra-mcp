@@ -55,7 +55,7 @@ Mayoritas server memori AI agent mengunci kamu ke satu vector database saja, but
   - **Remote Streamable HTTP (`/mcp`) + Operator Dashboard:** OAuth 2.1 + PKCE (`S256`), Dual RFC 9728 + RFC 8414, Static Bearer PAT (`vlt_live_*` + opt-in prefix lama `cmm_live_*`), live SSE, Audit Terminal, dan Generator Snippet Klien 1-Klik.
 - **Keamanan Berlapis:**
   - **SecretGuard** memblokir API key, private key, bearer token, dan token internal pada konten maupun metadata (`tags`, `topic_key`, `links`) sebelum proses embed/simpan.
-  - **`memory_forget` 4-Lapis:** Master switch `allow_remote_delete` (default `OFF`), validasi ID, cek eksistensi, dan konfirmasi 2-tahap (`confirm = true`).
+  - **`memory_forget` & `memory_forget_batch` 4-Lapis:** Master switch `allow_remote_delete` (default `OFF`), validasi ID, proteksi `browse_only`, cek eksistensi, dan konfirmasi 2-tahap (`confirm = true`).
   - Dynamic SHA-256 CSP, cookie `SameSite=Strict`, proteksi CSRF `IsSameOriginRequest`, anti-spoofing IP `DirectPeerLoopbackMiddleware`, hashing token SHA-256, dan zero kebocoran `ex.Message`.
 
 ---
@@ -134,18 +134,25 @@ docker compose -f deploy/docker-compose.yml --profile ollama up -d
 
 > **Catatan Soal Tag Docker `:latest` vs Pin Versi:**
 > - Di `deploy/docker-compose.yml`, profil opsional `ollama` memakai `ollama/ollama:latest` supaya developer lokal otomatis mendapat dukungan model embedding terbaru, dan snippet starter di Dashboard menampilkan `ghcr.io/kevinap29/vaultra:latest` agar mudah dicoba.
-> - Untuk **lingkungan produksi**, selalu pin tag versi eksplisit (contoh: `ghcr.io/kevinap29/vaultra:1.0.0`, `qdrant/qdrant:v1.21.0`, atau versi spesifik `ollama/ollama:<versi>` / `@sha256:...`) supaya deploy tetap deterministik dan reproducible.
+> - Untuk **lingkungan produksi**, selalu pin tag versi eksplisit (contoh: `ghcr.io/kevinap29/vaultra:1.0.2`, `qdrant/qdrant:v1.21.0`, atau versi spesifik `ollama/ollama:<versi>` / `@sha256:...`) supaya deploy tetap deterministik dan reproducible.
 
 ---
 
-## MCP Tools & Referensi CLI
+## MCP Tools (9 Tools · JSON Schema 2020-12 + `outputSchema`) & Referensi CLI
+
+Seluruh 9 tool menyertakan anotasi MCP (`ReadOnly`, `Destructive`, `Idempotent`, `OpenWorld`), constraint input JSON Schema 2020-12, `outputSchema` bertipe, serta respons ganda `StructuredContent` + teks JSON.
 
 | Tool MCP | Fungsi |
 | :--- | :--- |
 | **`memory_search`** | Pencarian Hybrid RRF, semantik, atau FTS5 dengan filter `category`, `repo_name`, `include_global`, `namespace`, `search_mode`, `limit`, `min_score`. |
-| **`memory_store`** | Simpan / deduplikasi memori deterministik (RFC 4122 UUIDv5) dengan **SecretGuard** & trigger mirror otomatis. |
-| **`memory_forget`** | Penghapusan terjaga 4-lapis (`allow_remote_delete = true` + preview `confirm = false` → hapus `confirm = true`). |
-| **`memory_status`** | Read-only discovery: melaporkan storage, embedding, mode pencarian, namespace, kategori, mirror, dan kapabilitas aktif. |
+| **`memory_store`** | Simpan / deduplikasi memori deterministik (RFC 4122 UUIDv5) dengan **SecretGuard**, proteksi `browse_only` & trigger mirror otomatis. |
+| **`memory_list`** | Enumerasi & paginasi memori (`limit`, cursor `offset`, `sort: newest\|oldest\|repo_asc`, filter `namespace`/`category`/`repo_name`/`query`) tanpa perlu query semantik. |
+| **`memory_get`** | Ambil 1 record memori penuh secara eksak berdasarkan `point_id` (`subdir`, `tags`, `links`, `topic_key`, `source_path`). |
+| **`memory_forget`** | Penghapusan satuan terjaga 4-lapis (`allow_remote_delete = true` + preview `confirm = false` → hapus `confirm = true`). |
+| **`memory_forget_batch`** | Penghapusan massal terjaga 4-lapis untuk `1..50` `point_ids` (preview `confirmation_required` → hapus `deleted` + sinkron mirror Obsidian tanpa menyentuh catatan manusia). |
+| **`memory_namespaces`** | Read-only discovery untuk mendaftar seluruh namespace/koleksi (`mode`, `writable`, `count`, vector metadata) atau inspeksi 1 `namespace`. |
+| **`memory_namespace_create`** | Membuat/ensure namespace baru secara idempoten (`created` \| `exists`) dengan validasi nama, **SecretGuard**, dan proteksi `browse_only`. |
+| **`memory_status`** | Read-only discovery: melaporkan `version`, storage, embedding, mode pencarian, namespace default, kategori, mirror, `delete_enabled`, dan kapabilitas aktif. |
 
 ```text
 vaultra [--config <path>]                      Jalankan HTTP + Operator Dashboard + /mcp

@@ -35,7 +35,7 @@ Tidak butuh `.NET SDK` atau `Node.js`.
      ```
    - Windows PowerShell:
      ```powershell
-     Get-FileHash .\vaultra-v1.0.0-win-x64.zip -Algorithm SHA256
+     Get-FileHash .\vaultra-v1.0.2-win-x64.zip -Algorithm SHA256
      ```
 3. **Ekstrak** arsip dan masukkan foldernya ke `PATH` (pastikan folder `db/migrations/` tetap berdampingan dengan binary `vaultra`).
 4. **Buat konfigurasi starter (`vaultra.json`):**
@@ -106,7 +106,7 @@ Buka `http://127.0.0.1:8100/dashboard` dan login memakai passphrase kamu.
 ### Kenapa `:latest` Dipakai di Profil Opsional Ollama & Snippet Starter?
 - `deploy/docker-compose.yml` memakai `ollama/ollama:latest` pada profil lokal `ollama` supaya developer langsung mendapat dukungan model embedding baru tanpa harus rutin mengedit compose file.
 - Tab **Providers & Setup → Docker Compose** di Dashboard menampilkan `ghcr.io/kevinap29/vaultra:latest` sebagai snippet starter agar pengguna baru mudah langsung mencoba rilis terbaru.
-- **Praktik terbaik produksi:** Selalu ganti `:latest` dengan tag semver permanen atau digest (mis. `ghcr.io/kevinap29/vaultra:1.0.0`, `qdrant/qdrant:v1.21.0`, atau `ollama/ollama:<versi-spesifik>`) agar deployment selalu konsisten dan reproducible.
+- **Praktik terbaik produksi:** Selalu ganti `:latest` dengan tag semver permanen atau digest (mis. `ghcr.io/kevinap29/vaultra:1.0.2`, `qdrant/qdrant:v1.21.0`, atau `ollama/ollama:<versi-spesifik>`) agar deployment selalu konsisten dan reproducible.
 
 ---
 

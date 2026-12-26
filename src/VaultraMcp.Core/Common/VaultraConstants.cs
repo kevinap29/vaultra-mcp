@@ -138,6 +138,13 @@ public static class VaultraConstants
         public const string Oldest = "oldest";
         public const string ScoreDesc = "score_desc";
         public const string RepoAsc = "repo_asc";
+
+        public static readonly IReadOnlySet<string> ValidListSorts = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            Newest,
+            Oldest,
+            RepoAsc
+        };
     }
 
     public static class AuditSortModes
@@ -162,6 +169,7 @@ public static class VaultraConstants
         public const string StorageError = "STORAGE_ERROR";
         public const string MirrorError = "MIRROR_ERROR";
         public const string Conflict = "CONFLICT";
+        public const string UnsupportedOperation = "UNSUPPORTED_OPERATION";
         public const string InternalError = "INTERNAL_ERROR";
     }
 }

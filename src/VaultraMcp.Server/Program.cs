@@ -68,7 +68,7 @@ builder.Services
         options.Stateless = true;
     })
     .AddAuthorizationFilters()
-    .WithTools<VaultraMcpTools>();
+    .AddVaultraMcpTools();
 
 // --- Authentication & Authorization for /mcp ---
 builder.Services

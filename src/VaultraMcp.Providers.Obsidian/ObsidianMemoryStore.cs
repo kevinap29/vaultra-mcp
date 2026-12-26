@@ -131,6 +131,46 @@ public sealed class ObsidianMemoryStore : IMemoryStore, IDisposable
             counts[defaultNs] = (0, null);
         }
 
+        var (vaultRoot, memoryRoot) = ResolveVaultPaths();
+        if (Directory.Exists(memoryRoot))
+        {
+            var dirEnumOpts = new EnumerationOptions
+            {
+                RecurseSubdirectories = false,
+                IgnoreInaccessible = true,
+                AttributesToSkip = FileAttributes.ReparsePoint | FileAttributes.Hidden | FileAttributes.System
+            };
+
+            foreach (var subDir in Directory.EnumerateDirectories(memoryRoot, "*", dirEnumOpts))
+            {
+                try
+                {
+                    VaultPathGuard.EnsureNoSymlinkEscape(vaultRoot, subDir);
+                    var relPath = VaultPathGuard.ToRelativeForwardSlashPath(vaultRoot, subDir);
+                    if (VaultPathGuard.IsInsideHiddenDirectory(relPath))
+                    {
+                        continue;
+                    }
+
+                    var dirName = Path.GetFileName(subDir);
+                    if (!string.IsNullOrWhiteSpace(dirName) &&
+                        !dirName.StartsWith('.') &&
+                        !counts.ContainsKey(dirName))
+                    {
+                        counts[dirName] = (0, null);
+                    }
+                }
+                catch (InvalidOperationException)
+                {
+                    // Skip symlinked or unsafe subdirectories
+                }
+                catch (UnauthorizedAccessException)
+                {
+                    // Skip out-of-vault subdirectories
+                }
+            }
+        }
+
         return counts
             .OrderBy(kv => !string.Equals(kv.Key, defaultNs, StringComparison.Ordinal))
             .ThenBy(kv => kv.Key, StringComparer.Ordinal)
@@ -156,22 +196,7 @@ public sealed class ObsidianMemoryStore : IMemoryStore, IDisposable
 
         var trimmed = VaultPathGuard.SanitizeNamespaceSegment(namespaceName);
         var all = await ListNamespacesAsync(ct).ConfigureAwait(false);
-        var match = all.FirstOrDefault(n => string.Equals(n.Name, trimmed, StringComparison.Ordinal));
-        if (match is not null)
-        {
-            return match;
-        }
-
-        return new MemoryNamespaceInfo(
-            Name: trimmed,
-            Mode: VaultraConstants.NamespaceModeFull,
-            Count: 0,
-            VectorSize: null,
-            VectorDistance: VaultraConstants.DefaultVectorDistance,
-            VectorName: null,
-            Status: "green",
-            ProviderId: ProviderId,
-            Badge: "Markdown SoT");
+        return all.FirstOrDefault(n => string.Equals(n.Name, trimmed, StringComparison.Ordinal));
     }
 
     public async Task EnsureNamespaceAsync(string namespaceName, int? vectorDimensions, CancellationToken ct = default)
@@ -486,6 +511,119 @@ public sealed class ObsidianMemoryStore : IMemoryStore, IDisposable
                 var affected = await delCmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
                 await tx.CommitAsync(ct).ConfigureAwait(false);
                 return affected > 0;
+            }
+            catch
+            {
+                await tx.RollbackAsync(ct).ConfigureAwait(false);
+                throw;
+            }
+        }
+        finally
+        {
+            _syncLock.Release();
+        }
+    }
+
+    public async Task<int> DeleteManyAsync(string namespaceName, IReadOnlyList<string> ids, CancellationToken ct = default)
+    {
+        if (ids is null || ids.Count == 0)
+        {
+            return 0;
+        }
+
+        var cleanedIds = ids
+            .Where(id => !string.IsNullOrWhiteSpace(id))
+            .Select(id => id.Trim())
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+
+        if (cleanedIds.Length == 0)
+        {
+            return 0;
+        }
+
+        await EnsureInitializedAsync(ct).ConfigureAwait(false);
+        var (vaultRoot, _) = ResolveVaultPaths();
+        var ns = string.IsNullOrWhiteSpace(namespaceName)
+            ? _rootOptions.Storage.GetEffectiveDefaultNamespace()
+            : VaultPathGuard.SanitizeNamespaceSegment(namespaceName);
+
+        const int chunkSize = 200;
+        await _syncLock.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            await using var conn = await OpenConnectionAsync(ct).ConfigureAwait(false);
+            var matchedRelativePaths = new List<string>();
+            var seenRel = new HashSet<string>(StringComparer.Ordinal);
+
+            for (var offset = 0; offset < cleanedIds.Length; offset += chunkSize)
+            {
+                var count = Math.Min(chunkSize, cleanedIds.Length - offset);
+                var placeholders = string.Join(", ", Enumerable.Range(0, count).Select(i => $"@p{i}"));
+
+                await using var findCmd = conn.CreateCommand();
+                findCmd.CommandText = $"SELECT relative_path FROM obsidian_files WHERE namespace = @ns AND memory_id IN ({placeholders});";
+                findCmd.Parameters.AddWithValue("@ns", ns);
+                for (var i = 0; i < count; i++)
+                {
+                    findCmd.Parameters.AddWithValue($"@p{i}", cleanedIds[offset + i]);
+                }
+
+                await using var reader = await findCmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
+                while (await reader.ReadAsync(ct).ConfigureAwait(false))
+                {
+                    var rel = reader.GetString(0);
+                    if (!string.IsNullOrWhiteSpace(rel) && seenRel.Add(rel))
+                    {
+                        matchedRelativePaths.Add(rel);
+                    }
+                }
+            }
+
+            if (matchedRelativePaths.Count == 0)
+            {
+                return 0;
+            }
+
+            // Validate every path inside vault root before mutating disk or sidecar
+            var resolvedPaths = new List<(string RelativePath, string FullPath)>(matchedRelativePaths.Count);
+            foreach (var rel in matchedRelativePaths)
+            {
+                var fullPath = VaultPathGuard.ResolveSafeChildPath(vaultRoot, rel);
+                VaultPathGuard.EnsureNoSymlinkEscape(vaultRoot, fullPath);
+                resolvedPaths.Add((rel, fullPath));
+            }
+
+            foreach (var (_, fullPath) in resolvedPaths)
+            {
+                if (File.Exists(fullPath))
+                {
+                    File.Delete(fullPath);
+                }
+            }
+
+            await using var tx = conn.BeginTransaction(deferred: false);
+            try
+            {
+                var totalDeleted = 0;
+                for (var offset = 0; offset < resolvedPaths.Count; offset += chunkSize)
+                {
+                    var count = Math.Min(chunkSize, resolvedPaths.Count - offset);
+                    var placeholders = string.Join(", ", Enumerable.Range(0, count).Select(i => $"@r{i}"));
+
+                    await using var delCmd = conn.CreateCommand();
+                    delCmd.Transaction = tx;
+                    delCmd.CommandText = $"DELETE FROM obsidian_files WHERE relative_path IN ({placeholders});";
+                    for (var i = 0; i < count; i++)
+                    {
+                        delCmd.Parameters.AddWithValue($"@r{i}", resolvedPaths[offset + i].RelativePath);
+                    }
+
+                    totalDeleted += await delCmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+                }
+
+                await tx.CommitAsync(ct).ConfigureAwait(false);
+                return totalDeleted;
             }
             catch
             {

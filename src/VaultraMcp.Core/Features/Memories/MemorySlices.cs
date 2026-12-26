@@ -88,7 +88,63 @@ public sealed record MemoryStatusDto(
     string DefaultNamespace,
     IReadOnlyList<string> AllowedCategories,
     bool MirrorEnabled,
+    bool DeleteEnabled,
     MemoryStoreCapabilities Capabilities);
+
+public sealed record MemoryListResponseDto(
+    string Namespace,
+    string Collection,
+    string Provider,
+    int TotalReturned,
+    string? NextOffset,
+    IReadOnlyList<MemorySearchHitDto> Records);
+
+public sealed record MemoryGetResponseDto(
+    string Namespace,
+    string Collection,
+    string Provider,
+    MemorySearchHitDto Record);
+
+public sealed record MemoryForgetBatchItemDto(
+    string PointId,
+    string? DocumentPreview,
+    string? Category,
+    string? RepoName,
+    long? StoredAt);
+
+public sealed record MemoryForgetBatchResponseDto(
+    string Status,
+    string Namespace,
+    int RequestedCount,
+    int MatchedCount,
+    int DeletedCount,
+    IReadOnlyList<string> NotFoundIds,
+    IReadOnlyList<MemoryForgetBatchItemDto> Items,
+    string Message);
+
+public sealed record MemoryNamespaceItemDto(
+    string Name,
+    string Mode,
+    bool Writable,
+    long Count,
+    int? VectorSize,
+    string? VectorDistance,
+    string? VectorName,
+    string Status,
+    string ProviderId,
+    string? Badge);
+
+public sealed record MemoryNamespacesResponseDto(
+    string Provider,
+    string DefaultNamespace,
+    bool SupportsMultipleNamespaces,
+    int Total,
+    IReadOnlyList<MemoryNamespaceItemDto> Namespaces);
+
+public sealed record MemoryNamespaceCreateResponseDto(
+    string Status,
+    string Provider,
+    MemoryNamespaceItemDto Namespace);
 
 // --- 1. SearchMemoryQuery (MCP memory_search) ---
 
@@ -111,25 +167,13 @@ public sealed class SearchMemoryQueryValidator : AbstractValidator<SearchMemoryQ
         RuleFor(x => x.Query).NotEmpty().MaximumLength(4000);
         RuleFor(x => x.Category)
             .MaximumLength(64)
-            .Must(c =>
-            {
-                var trimmed = (c ?? VaultraConstants.MemoryCategories.Any).Trim();
-                if (string.IsNullOrEmpty(trimmed) ||
-                    string.Equals(trimmed, VaultraConstants.MemoryCategories.Any, StringComparison.OrdinalIgnoreCase) ||
-                    string.Equals(trimmed, "All", StringComparison.OrdinalIgnoreCase))
-                {
-                    return true;
-                }
-
-                if (!options.Value.Storage.IsCategoryStrict())
-                {
-                    return true;
-                }
-
-                return options.Value.Storage.GetEffectiveAllowedCategories()
-                    .Contains(trimmed, StringComparer.OrdinalIgnoreCase);
-            })
+            .Must(c => MemoryValidationRules.IsValidOptionalCategoryFilter(c, options.Value))
             .WithMessage(_ => $"category must be 'any' or one of: {string.Join(", ", options.Value.Storage.GetEffectiveAllowedCategories())}.");
+        RuleFor(x => x.RepoName).MaximumLength(128);
+        RuleFor(x => x.Namespace)
+            .MaximumLength(64)
+            .Must(ns => MemoryValidationRules.IsValidOptionalNamespace(ns, 64))
+            .WithMessage("namespace must be at most 64 characters, contain only letters, digits, '.', '_', or '-', and must not contain '..'.");
         RuleFor(x => x.Limit).InclusiveBetween(1, 20);
         RuleFor(x => x.MinScore).InclusiveBetween(0.0f, 1.0f);
         RuleFor(x => x.SearchMode)
@@ -200,7 +244,7 @@ public sealed class SearchMemoryHandler(
             }
             catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
             {
-                logger.LogWarning(ex, "Embedding unavailable during memory_search for namespace {Namespace}.", targetNs);
+                logger.LogWarning(ex, "Embedding unavailable during memory_search for namespace {Namespace}.", LogSanitizer.Sanitize(targetNs));
                 if (memoryStore.Capabilities.SupportsFullTextSearch &&
                     !string.Equals(requestedMode, VaultraConstants.SearchModes.Semantic, StringComparison.Ordinal))
                 {
@@ -268,7 +312,7 @@ public sealed class SearchMemoryHandler(
         catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
             sw.Stop();
-            logger.LogWarning(ex, "Storage search failed during memory_search for namespace {Namespace}.", targetNs);
+            logger.LogWarning(ex, "Storage search failed during memory_search for namespace {Namespace}.", LogSanitizer.Sanitize(targetNs));
             await auditService.RecordAsync(
                 request.ClientLabel,
                 VaultraConstants.AuditCategories.DeniedError,
@@ -412,7 +456,7 @@ public sealed class ListAdminMemoriesHandler(
                         }
                         catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
                         {
-                            logger.LogWarning(ex, "Embedding failed during admin memory search for namespace {Namespace}.", targetNs);
+                            logger.LogWarning(ex, "Embedding failed during admin memory search for namespace {Namespace}.", LogSanitizer.Sanitize(targetNs));
                             if (memoryStore.Capabilities.SupportsFullTextSearch)
                             {
                                 effectiveMode = VaultraConstants.SearchModes.Lexical;
@@ -484,7 +528,7 @@ public sealed class ListAdminMemoriesHandler(
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
-            logger.LogWarning(ex, "Storage browse/search failed for namespace {Namespace}.", targetNs);
+            logger.LogWarning(ex, "Storage browse/search failed for namespace {Namespace}.", LogSanitizer.Sanitize(targetNs));
             return Result<MemorySearchResponseDto>.Failure(
                 VaultraConstants.ErrorCodes.StorageError,
                 "Storage memory query failed. Check server logs for details.",
@@ -553,28 +597,13 @@ public sealed record StoreMemoryCommand(
     string AuditCategory = VaultraConstants.AuditCategories.McpTools,
     string? SourceIp = null) : IRequest<Result<MemoryStoreResponseDto>>;
 
-public sealed partial class StoreMemoryCommandValidator : AbstractValidator<StoreMemoryCommand>
+public sealed class StoreMemoryCommandValidator : AbstractValidator<StoreMemoryCommand>
 {
-    [GeneratedRegex(@"^[A-Za-z0-9._-]+$", RegexOptions.Compiled, 100)]
-    private static partial Regex SafeNamespaceRegex();
-
     public StoreMemoryCommandValidator(IOptions<VaultraOptions> options)
     {
         RuleFor(x => x.Namespace)
             .MaximumLength(128)
-            .Must(ns =>
-            {
-                if (string.IsNullOrWhiteSpace(ns))
-                {
-                    return true;
-                }
-
-                var trimmed = ns.Trim();
-                return trimmed.Length <= 128 &&
-                       trimmed is not ("." or "..") &&
-                       !trimmed.Contains("..", StringComparison.Ordinal) &&
-                       SafeNamespaceRegex().IsMatch(trimmed);
-            })
+            .Must(ns => MemoryValidationRules.IsValidOptionalNamespace(ns, 128))
             .WithMessage("namespace must be at most 128 characters, contain only letters, digits, '.', '_', or '-', and must not contain '..'.");
 
         RuleFor(x => x.Content).NotEmpty().MaximumLength(32_000);
@@ -636,23 +665,36 @@ public sealed class StoreMemoryHandler(
             : request.Namespace.Trim();
 
         // Enforce browse-only protection (e.g. legacy-qdrant-flat secondary collections)
-        if (memoryStore.Capabilities.LegacyQdrantFlatCompatible &&
-            !string.Equals(targetNs, defaultNs, StringComparison.Ordinal))
+        try
         {
-            return Result<MemoryStoreResponseDto>.Failure(
-                VaultraConstants.ErrorCodes.NamespaceBrowseOnly,
-                $"Namespace '{targetNs}' is Browse Only under legacy-qdrant-flat profile. Writing is restricted to '{defaultNs}'.",
-                StatusCodes.Status400BadRequest);
+            var (writeGuardError, _) = await MemoryGuardHelper.EnsureNamespaceWritableAsync(
+                memoryStore,
+                options.Value,
+                targetNs,
+                ct).ConfigureAwait(false);
+            if (writeGuardError is not null)
+            {
+                return Result<MemoryStoreResponseDto>.Failure(writeGuardError);
+            }
         }
-
-        var existingNs = await memoryStore.GetNamespaceInfoAsync(targetNs, ct).ConfigureAwait(false);
-        if (existingNs is not null &&
-            string.Equals(existingNs.Mode, VaultraConstants.NamespaceModeBrowseOnly, StringComparison.OrdinalIgnoreCase))
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
+            sw.Stop();
+            logger.LogWarning(ex, "Namespace inspection failed during memory_store for namespace {Namespace}.", LogSanitizer.Sanitize(targetNs));
+            await auditService.RecordAsync(
+                request.ClientLabel,
+                VaultraConstants.AuditCategories.DeniedError,
+                "memory_store",
+                VaultraConstants.AuditOutcomes.Error,
+                sw.ElapsedMilliseconds,
+                $"Namespace inspection failed ({ex.GetType().Name}).",
+                sourceIp: request.SourceIp,
+                ct: ct).ConfigureAwait(false);
+
             return Result<MemoryStoreResponseDto>.Failure(
-                VaultraConstants.ErrorCodes.NamespaceBrowseOnly,
-                $"Namespace '{targetNs}' is Browse Only and cannot be written to.",
-                StatusCodes.Status400BadRequest);
+                VaultraConstants.ErrorCodes.StorageError,
+                "Storage namespace inspection failed. Check server logs for details.",
+                StatusCodes.Status502BadGateway);
         }
 
         // Secret-Guard check across content AND metadata fields BEFORE embedding or persistence
@@ -688,7 +730,7 @@ public sealed class StoreMemoryHandler(
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
                 {
-                    logger.LogWarning(ex, "Embedding failed during memory_store for namespace {Namespace}.", targetNs);
+                    logger.LogWarning(ex, "Embedding failed during memory_store for namespace {Namespace}.", LogSanitizer.Sanitize(targetNs));
                     if (!memoryStore.Capabilities.SupportsFullTextSearch)
                     {
                         sw.Stop();
@@ -781,7 +823,7 @@ public sealed class StoreMemoryHandler(
         catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
             sw.Stop();
-            logger.LogWarning(ex, "Storage upsert failed during memory_store for namespace {Namespace}.", targetNs);
+            logger.LogWarning(ex, "Storage upsert failed during memory_store for namespace {Namespace}.", LogSanitizer.Sanitize(targetNs));
             await auditService.RecordAsync(
                 request.ClientLabel,
                 VaultraConstants.AuditCategories.DeniedError,
@@ -807,7 +849,7 @@ public sealed class StoreMemoryHandler(
             }
             catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
             {
-                logger.LogWarning(ex, "Mirror projection failed after storing {PointId} in {Namespace}.", pointId, targetNs);
+                logger.LogWarning(ex, "Mirror projection failed after storing {PointId} in {Namespace}.", LogSanitizer.Sanitize(pointId), LogSanitizer.Sanitize(targetNs));
                 await auditService.RecordAsync(
                     $"Mirror ({memoryMirror.MirrorId})",
                     VaultraConstants.AuditCategories.Mirror,
@@ -949,10 +991,12 @@ public sealed class ForgetMemoryCommandValidator : AbstractValidator<ForgetMemor
         RuleFor(x => x.PointId)
             .NotEmpty()
             .MaximumLength(256)
-            .Must(id => !string.IsNullOrWhiteSpace(id) &&
-                        !id.Contains("..", StringComparison.Ordinal) &&
-                        !id.Any(char.IsControl))
+            .Must(id => MemoryValidationRules.IsValidPointId(id, 256))
             .WithMessage("point_id is required and must not contain control characters or path traversal.");
+        RuleFor(x => x.Namespace)
+            .MaximumLength(64)
+            .Must(ns => MemoryValidationRules.IsValidOptionalNamespace(ns, 64))
+            .WithMessage("namespace must be at most 64 characters, contain only letters, digits, '.', '_', or '-', and must not contain '..'.");
     }
 }
 
@@ -970,15 +1014,12 @@ public sealed class ForgetMemoryHandler(
         var sw = Stopwatch.StartNew();
 
         // Layer 1: allow_remote_delete toggle (or explicit AllowStdioDelete for local stdio)
-        await using var db = await dbContextFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
-        var setting = await db.AppSettings
-            .AsNoTracking()
-            .FirstOrDefaultAsync(s => s.Key == VaultraConstants.AllowRemoteDeleteSettingKey, ct)
-            .ConfigureAwait(false);
-
-        var allowRemoteDelete = string.Equals(setting?.Value, "true", StringComparison.OrdinalIgnoreCase);
-        var allowedByStdioPolicy = request.IsStdioCaller && options.Value.AllowStdioDelete;
-        if (!allowRemoteDelete && !allowedByStdioPolicy)
+        var deleteAllowed = await MemoryGuardHelper.IsDeleteAllowedAsync(
+            dbContextFactory,
+            options.Value,
+            request.IsStdioCaller,
+            ct).ConfigureAwait(false);
+        if (!deleteAllowed)
         {
             sw.Stop();
             await auditService.RecordAsync(
@@ -997,7 +1038,7 @@ public sealed class ForgetMemoryHandler(
                 StatusCodes.Status403Forbidden);
         }
 
-        // Layer 2: ID format validation respecting store capabilities
+        // Layer 2: ID format validation & browse-only namespace guard
         var normalizedId = request.PointId.Trim();
         if (memoryStore.Capabilities.RequiresUuidIds)
         {
@@ -1016,16 +1057,37 @@ public sealed class ForgetMemoryHandler(
             ? options.Value.Storage.GetEffectiveDefaultNamespace()
             : request.Namespace.Trim();
 
-        // Layer 3: Existence check
+        // Layer 3: Namespace writability & existence check
         MemoryRecord? existing;
         try
         {
+            var (writeGuardError, _) = await MemoryGuardHelper.EnsureNamespaceWritableAsync(
+                memoryStore,
+                options.Value,
+                targetNs,
+                ct).ConfigureAwait(false);
+            if (writeGuardError is not null)
+            {
+                sw.Stop();
+                await auditService.RecordAsync(
+                    request.ClientLabel,
+                    VaultraConstants.AuditCategories.DeniedError,
+                    "memory_forget",
+                    VaultraConstants.AuditOutcomes.Denied,
+                    sw.ElapsedMilliseconds,
+                    $"Blocked memory_forget on browse_only namespace '{targetNs}'.",
+                    sourceIp: request.SourceIp,
+                    ct: ct).ConfigureAwait(false);
+
+                return Result<MemoryForgetResponseDto>.Failure(writeGuardError);
+            }
+
             existing = await memoryStore.GetByIdAsync(targetNs, normalizedId, ct).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
             sw.Stop();
-            logger.LogWarning(ex, "Storage lookup failed during memory_forget for {PointId} in {Namespace}.", normalizedId, targetNs);
+            logger.LogWarning(ex, "Storage lookup failed during memory_forget for {PointId} in {Namespace}.", LogSanitizer.Sanitize(normalizedId), LogSanitizer.Sanitize(targetNs));
             await auditService.RecordAsync(
                 request.ClientLabel,
                 VaultraConstants.AuditCategories.DeniedError,
@@ -1053,9 +1115,7 @@ public sealed class ForgetMemoryHandler(
         // Layer 4: Two-step confirmation guard
         if (!request.Confirm)
         {
-            var preview = existing.Document.Length > 240
-                ? existing.Document[..240] + "..."
-                : existing.Document;
+            var preview = MemoryGuardHelper.BuildDocumentPreview(existing.Document);
 
             return Result<MemoryForgetResponseDto>.Success(new MemoryForgetResponseDto(
                 Status: "confirmation_required",
@@ -1074,7 +1134,7 @@ public sealed class ForgetMemoryHandler(
         catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
             sw.Stop();
-            logger.LogWarning(ex, "Storage delete failed during memory_forget for {PointId} in {Namespace}.", normalizedId, targetNs);
+            logger.LogWarning(ex, "Storage delete failed during memory_forget for {PointId} in {Namespace}.", LogSanitizer.Sanitize(normalizedId), LogSanitizer.Sanitize(targetNs));
             await auditService.RecordAsync(
                 request.ClientLabel,
                 VaultraConstants.AuditCategories.DeniedError,
@@ -1099,7 +1159,7 @@ public sealed class ForgetMemoryHandler(
             }
             catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
             {
-                logger.LogWarning(ex, "Mirror delete failed for {PointId} in {Namespace}.", normalizedId, targetNs);
+                logger.LogWarning(ex, "Mirror delete failed for {PointId} in {Namespace}.", LogSanitizer.Sanitize(normalizedId), LogSanitizer.Sanitize(targetNs));
                 await auditService.RecordAsync(
                     $"Mirror ({memoryMirror.MirrorId})",
                     VaultraConstants.AuditCategories.Mirror,
@@ -1178,7 +1238,7 @@ public sealed class DeleteAdminMemoryHandler(
         catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
             sw.Stop();
-            logger.LogWarning(ex, "Storage delete failed during admin_delete_memory for {PointId} in {Namespace}.", pointId, targetNs);
+            logger.LogWarning(ex, "Storage delete failed during admin_delete_memory for {PointId} in {Namespace}.", LogSanitizer.Sanitize(pointId), LogSanitizer.Sanitize(targetNs));
             await auditService.RecordAsync(
                 "Owner Dashboard",
                 VaultraConstants.AuditCategories.DeniedError,
@@ -1211,7 +1271,7 @@ public sealed class DeleteAdminMemoryHandler(
             }
             catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
             {
-                logger.LogWarning(ex, "Mirror delete failed during admin_delete_memory for {PointId}.", pointId);
+                logger.LogWarning(ex, "Mirror delete failed during admin_delete_memory for {PointId}.", LogSanitizer.Sanitize(pointId));
             }
         }
 
@@ -1244,15 +1304,16 @@ public sealed class DeleteAdminMemoryHandler(
 
 // --- 6. GetMemoryStatusQuery (MCP memory_status) ---
 
-public sealed record GetMemoryStatusQuery : IRequest<Result<MemoryStatusDto>>;
+public sealed record GetMemoryStatusQuery(bool IsStdioCaller = false) : IRequest<Result<MemoryStatusDto>>;
 
 public sealed class GetMemoryStatusHandler(
+    IDbContextFactory<ControlPlaneDbContext> dbContextFactory,
     IMemoryStore memoryStore,
     IEmbeddingProvider embeddingProvider,
     IMemoryMirror memoryMirror,
     IOptions<VaultraOptions> options) : IRequestHandler<GetMemoryStatusQuery, Result<MemoryStatusDto>>
 {
-    public Task<Result<MemoryStatusDto>> HandleAsync(GetMemoryStatusQuery request, CancellationToken ct)
+    public async Task<Result<MemoryStatusDto>> HandleAsync(GetMemoryStatusQuery request, CancellationToken ct)
     {
         var embedStatus = embeddingProvider.GetStatus();
         var caps = memoryStore.Capabilities;
@@ -1276,6 +1337,12 @@ public sealed class GetMemoryStatusHandler(
             modes.Add(VaultraConstants.SearchModes.Lexical);
         }
 
+        var deleteEnabled = await MemoryGuardHelper.IsDeleteAllowedAsync(
+            dbContextFactory,
+            options.Value,
+            request.IsStdioCaller,
+            ct).ConfigureAwait(false);
+
         var dto = new MemoryStatusDto(
             Version: VaultraVersion.Current,
             Provider: memoryStore.ProviderId,
@@ -1285,10 +1352,965 @@ public sealed class GetMemoryStatusHandler(
             DefaultNamespace: options.Value.Storage.GetEffectiveDefaultNamespace(),
             AllowedCategories: options.Value.Storage.GetEffectiveAllowedCategories(),
             MirrorEnabled: memoryMirror.IsEnabled,
+            DeleteEnabled: deleteEnabled,
             Capabilities: caps);
 
-        return Task.FromResult(Result<MemoryStatusDto>.Success(dto));
+        return Result<MemoryStatusDto>.Success(dto);
     }
+}
+
+// --- 7. ListMcpMemoriesQuery (MCP memory_list) ---
+
+public sealed record ListMcpMemoriesQuery(
+    string Namespace = "",
+    string Category = "any",
+    string RepoName = "",
+    bool IncludeGlobal = false,
+    string Query = "",
+    string Sort = "newest",
+    int Limit = 20,
+    string Offset = "",
+    string ClientLabel = "MCP Client",
+    string? SourceIp = null) : IRequest<Result<MemoryListResponseDto>>;
+
+public sealed class ListMcpMemoriesQueryValidator : AbstractValidator<ListMcpMemoriesQuery>
+{
+    public ListMcpMemoriesQueryValidator(IOptions<VaultraOptions> options)
+    {
+        RuleFor(x => x.Namespace)
+            .MaximumLength(64)
+            .Must(ns => MemoryValidationRules.IsValidOptionalNamespace(ns, 64))
+            .WithMessage("namespace must be at most 64 characters, contain only letters, digits, '.', '_', or '-', and must not contain '..'.");
+        RuleFor(x => x.Category)
+            .MaximumLength(64)
+            .Must(c => MemoryValidationRules.IsValidOptionalCategoryFilter(c, options.Value))
+            .WithMessage(_ => $"category must be 'any' or one of: {string.Join(", ", options.Value.Storage.GetEffectiveAllowedCategories())}.");
+        RuleFor(x => x.RepoName).MaximumLength(128);
+        RuleFor(x => x.Query).MaximumLength(256);
+        RuleFor(x => x.Sort)
+            .Must(s => string.IsNullOrWhiteSpace(s) || VaultraConstants.MemorySortModes.ValidListSorts.Contains(s.Trim()))
+            .WithMessage("sort must be one of: newest, oldest, repo_asc.");
+        RuleFor(x => x.Limit).InclusiveBetween(1, 100);
+        RuleFor(x => x.Offset).MaximumLength(64);
+    }
+}
+
+public sealed class ListMcpMemoriesHandler(
+    IMemoryStore memoryStore,
+    IAuditService auditService,
+    IOptions<VaultraOptions> options,
+    ILogger<ListMcpMemoriesHandler> logger) : IRequestHandler<ListMcpMemoriesQuery, Result<MemoryListResponseDto>>
+{
+    public async Task<Result<MemoryListResponseDto>> HandleAsync(ListMcpMemoriesQuery request, CancellationToken ct)
+    {
+        var sw = Stopwatch.StartNew();
+        var defaultNs = options.Value.Storage.GetEffectiveDefaultNamespace();
+        var hasExplicitNs = !string.IsNullOrWhiteSpace(request.Namespace);
+        var targetNs = hasExplicitNs ? request.Namespace.Trim() : defaultNs;
+        var sort = ListAdminMemoriesHandler.NormalizeSort(request.Sort, hasSearchRelevance: false);
+        var queryText = string.IsNullOrWhiteSpace(request.Query) ? null : request.Query.Trim();
+        var offset = string.IsNullOrWhiteSpace(request.Offset) ? null : request.Offset.Trim();
+
+        try
+        {
+            if (hasExplicitNs && !string.Equals(targetNs, defaultNs, StringComparison.Ordinal))
+            {
+                var nsInfo = await memoryStore.GetNamespaceInfoAsync(targetNs, ct).ConfigureAwait(false);
+                if (nsInfo is null)
+                {
+                    sw.Stop();
+                    await auditService.RecordAsync(
+                        request.ClientLabel,
+                        VaultraConstants.AuditCategories.McpTools,
+                        "memory_list",
+                        VaultraConstants.AuditOutcomes.Error,
+                        sw.ElapsedMilliseconds,
+                        $"Namespace '{targetNs}' was not found.",
+                        sourceIp: request.SourceIp,
+                        ct: ct).ConfigureAwait(false);
+
+                    return Result<MemoryListResponseDto>.Failure(
+                        VaultraConstants.ErrorCodes.NotFound,
+                        $"Namespace '{targetNs}' was not found.",
+                        StatusCodes.Status404NotFound);
+                }
+            }
+
+            var browse = await memoryStore.BrowseAsync(
+                new MemoryBrowseRequest(
+                    Namespace: targetNs,
+                    QueryText: queryText,
+                    Category: request.Category?.Trim(),
+                    RepoName: request.RepoName?.Trim(),
+                    IncludeGlobal: request.IncludeGlobal,
+                    Limit: request.Limit,
+                    Offset: offset,
+                    Sort: sort),
+                ct).ConfigureAwait(false);
+
+            var records = browse.Records
+                .Select(r => MemorySliceMapper.ToHitDto(r, includeRawPayload: false))
+                .ToArray();
+
+            sw.Stop();
+            await auditService.RecordAsync(
+                request.ClientLabel,
+                VaultraConstants.AuditCategories.McpTools,
+                "memory_list",
+                VaultraConstants.AuditOutcomes.Success,
+                sw.ElapsedMilliseconds,
+                $"provider={memoryStore.ProviderId} ns={targetNs} sort={sort} returned={records.Length} has_more={(browse.NextOffset is not null)}",
+                sourceIp: request.SourceIp,
+                ct: ct).ConfigureAwait(false);
+
+            return Result<MemoryListResponseDto>.Success(new MemoryListResponseDto(
+                Namespace: targetNs,
+                Collection: targetNs,
+                Provider: memoryStore.ProviderId,
+                TotalReturned: records.Length,
+                NextOffset: browse.NextOffset,
+                Records: records));
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            sw.Stop();
+            logger.LogWarning(ex, "Storage browse failed during memory_list for namespace {Namespace}.", LogSanitizer.Sanitize(targetNs));
+            await auditService.RecordAsync(
+                request.ClientLabel,
+                VaultraConstants.AuditCategories.DeniedError,
+                "memory_list",
+                VaultraConstants.AuditOutcomes.Error,
+                sw.ElapsedMilliseconds,
+                $"Storage list failed ({ex.GetType().Name}).",
+                sourceIp: request.SourceIp,
+                ct: ct).ConfigureAwait(false);
+
+            return Result<MemoryListResponseDto>.Failure(
+                VaultraConstants.ErrorCodes.StorageError,
+                "Storage list query failed. Check server logs for details.",
+                StatusCodes.Status502BadGateway);
+        }
+    }
+}
+
+// --- 8. GetMemoryByIdQuery (MCP memory_get) ---
+
+public sealed record GetMemoryByIdQuery(
+    string PointId,
+    string Namespace = "",
+    string ClientLabel = "MCP Client",
+    string? SourceIp = null) : IRequest<Result<MemoryGetResponseDto>>;
+
+public sealed class GetMemoryByIdQueryValidator : AbstractValidator<GetMemoryByIdQuery>
+{
+    public GetMemoryByIdQueryValidator()
+    {
+        RuleFor(x => x.PointId)
+            .NotEmpty()
+            .MaximumLength(128)
+            .Must(id => MemoryValidationRules.IsValidPointId(id, 128))
+            .WithMessage("point_id is required (1..128 chars) and must not contain control characters or path traversal.");
+        RuleFor(x => x.Namespace)
+            .MaximumLength(64)
+            .Must(ns => MemoryValidationRules.IsValidOptionalNamespace(ns, 64))
+            .WithMessage("namespace must be at most 64 characters, contain only letters, digits, '.', '_', or '-', and must not contain '..'.");
+    }
+}
+
+public sealed class GetMemoryByIdHandler(
+    IMemoryStore memoryStore,
+    IAuditService auditService,
+    IOptions<VaultraOptions> options,
+    ILogger<GetMemoryByIdHandler> logger) : IRequestHandler<GetMemoryByIdQuery, Result<MemoryGetResponseDto>>
+{
+    public async Task<Result<MemoryGetResponseDto>> HandleAsync(GetMemoryByIdQuery request, CancellationToken ct)
+    {
+        var sw = Stopwatch.StartNew();
+        var normalizedId = request.PointId.Trim();
+        if (memoryStore.Capabilities.RequiresUuidIds)
+        {
+            if (!Guid.TryParse(normalizedId, out var parsedGuid))
+            {
+                return Result<MemoryGetResponseDto>.Failure(
+                    VaultraConstants.ErrorCodes.ValidationFailed,
+                    "point_id must be a valid UUID for the active storage provider.",
+                    StatusCodes.Status400BadRequest);
+            }
+
+            normalizedId = parsedGuid.ToString("D");
+        }
+
+        var targetNs = string.IsNullOrWhiteSpace(request.Namespace)
+            ? options.Value.Storage.GetEffectiveDefaultNamespace()
+            : request.Namespace.Trim();
+
+        try
+        {
+            var found = await memoryStore.GetByIdAsync(targetNs, normalizedId, ct).ConfigureAwait(false);
+            if (found is null)
+            {
+                sw.Stop();
+                await auditService.RecordAsync(
+                    request.ClientLabel,
+                    VaultraConstants.AuditCategories.McpTools,
+                    "memory_get",
+                    VaultraConstants.AuditOutcomes.Error,
+                    sw.ElapsedMilliseconds,
+                    $"Memory '{normalizedId}' not found in namespace '{targetNs}'.",
+                    sourceIp: request.SourceIp,
+                    ct: ct).ConfigureAwait(false);
+
+                return Result<MemoryGetResponseDto>.Failure(
+                    VaultraConstants.ErrorCodes.NotFound,
+                    $"Memory '{normalizedId}' was not found in namespace '{targetNs}'.",
+                    StatusCodes.Status404NotFound);
+            }
+
+            sw.Stop();
+            await auditService.RecordAsync(
+                request.ClientLabel,
+                VaultraConstants.AuditCategories.McpTools,
+                "memory_get",
+                VaultraConstants.AuditOutcomes.Success,
+                sw.ElapsedMilliseconds,
+                $"provider={memoryStore.ProviderId} ns={targetNs} point={normalizedId}",
+                sourceIp: request.SourceIp,
+                ct: ct).ConfigureAwait(false);
+
+            return Result<MemoryGetResponseDto>.Success(new MemoryGetResponseDto(
+                Namespace: targetNs,
+                Collection: targetNs,
+                Provider: memoryStore.ProviderId,
+                Record: MemorySliceMapper.ToHitDto(found, includeRawPayload: false)));
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            sw.Stop();
+            logger.LogWarning(ex, "Storage lookup failed during memory_get for {PointId} in {Namespace}.", LogSanitizer.Sanitize(normalizedId), LogSanitizer.Sanitize(targetNs));
+            await auditService.RecordAsync(
+                request.ClientLabel,
+                VaultraConstants.AuditCategories.DeniedError,
+                "memory_get",
+                VaultraConstants.AuditOutcomes.Error,
+                sw.ElapsedMilliseconds,
+                $"Storage lookup failed ({ex.GetType().Name}).",
+                sourceIp: request.SourceIp,
+                ct: ct).ConfigureAwait(false);
+
+            return Result<MemoryGetResponseDto>.Failure(
+                VaultraConstants.ErrorCodes.StorageError,
+                "Storage lookup failed. Check server logs for details.",
+                StatusCodes.Status502BadGateway);
+        }
+    }
+}
+
+// --- 9. ForgetMemoryBatchCommand (MCP memory_forget_batch — 4-Layer Guarded) ---
+
+public sealed record ForgetMemoryBatchCommand(
+    IReadOnlyList<string> PointIds,
+    bool Confirm = false,
+    string Namespace = "",
+    bool IsStdioCaller = false,
+    string ClientLabel = "MCP Client",
+    string? SourceIp = null) : IRequest<Result<MemoryForgetBatchResponseDto>>;
+
+public sealed class ForgetMemoryBatchCommandValidator : AbstractValidator<ForgetMemoryBatchCommand>
+{
+    public ForgetMemoryBatchCommandValidator()
+    {
+        RuleFor(x => x.PointIds)
+            .NotNull()
+            .Must(ids => ids is { Count: >= 1 and <= 50 })
+            .WithMessage("point_ids must contain between 1 and 50 items.");
+        RuleForEach(x => x.PointIds)
+            .NotEmpty()
+            .MaximumLength(128)
+            .Must(id => MemoryValidationRules.IsValidPointId(id, 128))
+            .WithMessage("Each point_id must be 1..128 characters and must not contain control characters or path traversal.")
+            .When(x => x.PointIds is not null);
+        RuleFor(x => x.Namespace)
+            .MaximumLength(64)
+            .Must(ns => MemoryValidationRules.IsValidOptionalNamespace(ns, 64))
+            .WithMessage("namespace must be at most 64 characters, contain only letters, digits, '.', '_', or '-', and must not contain '..'.");
+    }
+}
+
+public sealed class ForgetMemoryBatchHandler(
+    IDbContextFactory<ControlPlaneDbContext> dbContextFactory,
+    IMemoryStore memoryStore,
+    IMemoryMirror memoryMirror,
+    IAuditService auditService,
+    ISseEventBroadcaster sseBroadcaster,
+    IOptions<VaultraOptions> options,
+    ILogger<ForgetMemoryBatchHandler> logger) : IRequestHandler<ForgetMemoryBatchCommand, Result<MemoryForgetBatchResponseDto>>
+{
+    public async Task<Result<MemoryForgetBatchResponseDto>> HandleAsync(ForgetMemoryBatchCommand request, CancellationToken ct)
+    {
+        var sw = Stopwatch.StartNew();
+
+        // Layer 1: allow_remote_delete toggle (or explicit AllowStdioDelete for local stdio)
+        var deleteAllowed = await MemoryGuardHelper.IsDeleteAllowedAsync(
+            dbContextFactory,
+            options.Value,
+            request.IsStdioCaller,
+            ct).ConfigureAwait(false);
+        if (!deleteAllowed)
+        {
+            sw.Stop();
+            await auditService.RecordAsync(
+                request.ClientLabel,
+                VaultraConstants.AuditCategories.DeniedError,
+                "memory_forget_batch",
+                VaultraConstants.AuditOutcomes.Denied,
+                sw.ElapsedMilliseconds,
+                $"Remote delete disabled (AllowRemoteDelete=false) for batch of {request.PointIds.Count} point(s).",
+                sourceIp: request.SourceIp,
+                ct: ct).ConfigureAwait(false);
+
+            return Result<MemoryForgetBatchResponseDto>.Failure(
+                VaultraConstants.ErrorCodes.RemoteDeleteDisabled,
+                "Memory deletion via MCP is disabled. Enable 'AllowRemoteDelete' in the Operator Dashboard to allow memory_forget_batch.",
+                StatusCodes.Status403Forbidden);
+        }
+
+        // Layer 2: Namespace writability & deduplicated ID format validation
+        var targetNs = string.IsNullOrWhiteSpace(request.Namespace)
+            ? options.Value.Storage.GetEffectiveDefaultNamespace()
+            : request.Namespace.Trim();
+
+        try
+        {
+            var (writeGuardError, _) = await MemoryGuardHelper.EnsureNamespaceWritableAsync(
+                memoryStore,
+                options.Value,
+                targetNs,
+                ct).ConfigureAwait(false);
+            if (writeGuardError is not null)
+            {
+                sw.Stop();
+                await auditService.RecordAsync(
+                    request.ClientLabel,
+                    VaultraConstants.AuditCategories.DeniedError,
+                    "memory_forget_batch",
+                    VaultraConstants.AuditOutcomes.Denied,
+                    sw.ElapsedMilliseconds,
+                    $"Blocked memory_forget_batch on browse_only namespace '{targetNs}'.",
+                    sourceIp: request.SourceIp,
+                    ct: ct).ConfigureAwait(false);
+
+                return Result<MemoryForgetBatchResponseDto>.Failure(writeGuardError);
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            sw.Stop();
+            logger.LogWarning(ex, "Namespace inspection failed during memory_forget_batch for {Namespace}.", LogSanitizer.Sanitize(targetNs));
+            await auditService.RecordAsync(
+                request.ClientLabel,
+                VaultraConstants.AuditCategories.DeniedError,
+                "memory_forget_batch",
+                VaultraConstants.AuditOutcomes.Error,
+                sw.ElapsedMilliseconds,
+                $"Namespace inspection failed ({ex.GetType().Name}).",
+                sourceIp: request.SourceIp,
+                ct: ct).ConfigureAwait(false);
+
+            return Result<MemoryForgetBatchResponseDto>.Failure(
+                VaultraConstants.ErrorCodes.StorageError,
+                "Storage namespace inspection failed. Check server logs for details.",
+                StatusCodes.Status502BadGateway);
+        }
+
+        var uniqueIds = new List<string>(request.PointIds.Count);
+        var seenIds = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var rawId in request.PointIds)
+        {
+            var normalizedId = rawId.Trim();
+            if (memoryStore.Capabilities.RequiresUuidIds)
+            {
+                if (!Guid.TryParse(normalizedId, out var parsedGuid))
+                {
+                    return Result<MemoryForgetBatchResponseDto>.Failure(
+                        VaultraConstants.ErrorCodes.ValidationFailed,
+                        "Every point_id must be a valid UUID for the active storage provider.",
+                        StatusCodes.Status400BadRequest);
+                }
+
+                normalizedId = parsedGuid.ToString("D");
+            }
+
+            if (seenIds.Add(normalizedId))
+            {
+                uniqueIds.Add(normalizedId);
+            }
+        }
+
+        // Layer 3: Existence check for each requested ID
+        var matched = new List<MemoryRecord>(uniqueIds.Count);
+        var notFoundIds = new List<string>();
+        try
+        {
+            foreach (var id in uniqueIds)
+            {
+                var found = await memoryStore.GetByIdAsync(targetNs, id, ct).ConfigureAwait(false);
+                if (found is not null)
+                {
+                    matched.Add(found);
+                }
+                else
+                {
+                    notFoundIds.Add(id);
+                }
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            sw.Stop();
+            logger.LogWarning(ex, "Storage lookup failed during memory_forget_batch in {Namespace}.", LogSanitizer.Sanitize(targetNs));
+            await auditService.RecordAsync(
+                request.ClientLabel,
+                VaultraConstants.AuditCategories.DeniedError,
+                "memory_forget_batch",
+                VaultraConstants.AuditOutcomes.Error,
+                sw.ElapsedMilliseconds,
+                $"Storage lookup failed ({ex.GetType().Name}).",
+                sourceIp: request.SourceIp,
+                ct: ct).ConfigureAwait(false);
+
+            return Result<MemoryForgetBatchResponseDto>.Failure(
+                VaultraConstants.ErrorCodes.StorageError,
+                "Storage lookup failed. Check server logs for details.",
+                StatusCodes.Status502BadGateway);
+        }
+
+        if (matched.Count == 0)
+        {
+            return Result<MemoryForgetBatchResponseDto>.Failure(
+                VaultraConstants.ErrorCodes.NotFound,
+                $"None of the {uniqueIds.Count} requested memory ID(s) were found in namespace '{targetNs}'.",
+                StatusCodes.Status404NotFound);
+        }
+
+        var items = matched
+            .Select(m => new MemoryForgetBatchItemDto(
+                PointId: m.Id,
+                DocumentPreview: MemoryGuardHelper.BuildDocumentPreview(m.Document),
+                Category: m.Category,
+                RepoName: m.RepoName,
+                StoredAt: m.StoredAt))
+            .ToArray();
+
+        // Layer 4: Two-step confirmation gate
+        if (!request.Confirm)
+        {
+            sw.Stop();
+            await auditService.RecordAsync(
+                request.ClientLabel,
+                VaultraConstants.AuditCategories.McpTools,
+                "memory_forget_batch",
+                VaultraConstants.AuditOutcomes.Success,
+                sw.ElapsedMilliseconds,
+                $"Previewed batch delete ns={targetNs} requested={uniqueIds.Count} matched={matched.Count} not_found={notFoundIds.Count}",
+                sourceIp: request.SourceIp,
+                ct: ct).ConfigureAwait(false);
+
+            return Result<MemoryForgetBatchResponseDto>.Success(new MemoryForgetBatchResponseDto(
+                Status: "confirmation_required",
+                Namespace: targetNs,
+                RequestedCount: uniqueIds.Count,
+                MatchedCount: matched.Count,
+                DeletedCount: 0,
+                NotFoundIds: notFoundIds,
+                Items: items,
+                Message: "Preview only. Re-call memory_forget_batch with confirm=true to permanently delete the matched memories."));
+        }
+
+        var matchedIds = matched.Select(m => m.Id).ToArray();
+        int deletedCount;
+        try
+        {
+            deletedCount = await memoryStore.DeleteManyAsync(targetNs, matchedIds, ct).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            sw.Stop();
+            logger.LogWarning(ex, "Storage batch delete failed during memory_forget_batch in {Namespace}.", LogSanitizer.Sanitize(targetNs));
+            await auditService.RecordAsync(
+                request.ClientLabel,
+                VaultraConstants.AuditCategories.DeniedError,
+                "memory_forget_batch",
+                VaultraConstants.AuditOutcomes.Error,
+                sw.ElapsedMilliseconds,
+                $"Storage batch delete failed ({ex.GetType().Name}).",
+                sourceIp: request.SourceIp,
+                ct: ct).ConfigureAwait(false);
+
+            return Result<MemoryForgetBatchResponseDto>.Failure(
+                VaultraConstants.ErrorCodes.StorageError,
+                "Storage batch delete failed. Check server logs for details.",
+                StatusCodes.Status502BadGateway);
+        }
+
+        if (memoryMirror.IsEnabled)
+        {
+            try
+            {
+                await memoryMirror.OnDeletedManyAsync(targetNs, matchedIds, ct).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+            {
+                logger.LogWarning(ex, "Mirror batch delete failed for {Count} records in {Namespace}.", matchedIds.Length, LogSanitizer.Sanitize(targetNs));
+                await auditService.RecordAsync(
+                    $"Mirror ({memoryMirror.MirrorId})",
+                    VaultraConstants.AuditCategories.Mirror,
+                    "mirror_delete_batch",
+                    VaultraConstants.AuditOutcomes.Error,
+                    0,
+                    $"Mirror batch delete failed for {matchedIds.Length} record(s) ({ex.GetType().Name}).",
+                    sourceIp: request.SourceIp,
+                    ct: ct).ConfigureAwait(false);
+            }
+        }
+
+        sw.Stop();
+        await auditService.RecordAsync(
+            request.ClientLabel,
+            VaultraConstants.AuditCategories.McpTools,
+            "memory_forget_batch",
+            VaultraConstants.AuditOutcomes.Success,
+            sw.ElapsedMilliseconds,
+            $"Deleted {deletedCount} memory record(s) from {targetNs} (requested={uniqueIds.Count}, not_found={notFoundIds.Count}).",
+            sourceIp: request.SourceIp,
+            ct: ct).ConfigureAwait(false);
+
+        sseBroadcaster.Publish(VaultraConstants.SseEvents.MemoryChanged, new
+        {
+            action = "deleted_batch",
+            @namespace = targetNs,
+            collection = targetNs,
+            provider = memoryStore.ProviderId,
+            pointIds = matchedIds,
+            deletedCount
+        });
+
+        return Result<MemoryForgetBatchResponseDto>.Success(new MemoryForgetBatchResponseDto(
+            Status: "deleted",
+            Namespace: targetNs,
+            RequestedCount: uniqueIds.Count,
+            MatchedCount: matched.Count,
+            DeletedCount: deletedCount,
+            NotFoundIds: notFoundIds,
+            Items: items,
+            Message: $"Permanently deleted {deletedCount} memory record(s)."));
+    }
+}
+
+// --- 10. ListMcpNamespacesQuery (MCP memory_namespaces) ---
+
+public sealed record ListMcpNamespacesQuery(
+    string Namespace = "",
+    string ClientLabel = "MCP Client",
+    string? SourceIp = null) : IRequest<Result<MemoryNamespacesResponseDto>>;
+
+public sealed class ListMcpNamespacesQueryValidator : AbstractValidator<ListMcpNamespacesQuery>
+{
+    public ListMcpNamespacesQueryValidator()
+    {
+        RuleFor(x => x.Namespace)
+            .MaximumLength(64)
+            .Must(ns => MemoryValidationRules.IsValidOptionalNamespace(ns, 64))
+            .WithMessage("namespace must be at most 64 characters, contain only letters, digits, '.', '_', or '-', and must not contain '..'.");
+    }
+}
+
+public sealed class ListMcpNamespacesHandler(
+    IMemoryStore memoryStore,
+    IAuditService auditService,
+    IOptions<VaultraOptions> options,
+    ILogger<ListMcpNamespacesHandler> logger) : IRequestHandler<ListMcpNamespacesQuery, Result<MemoryNamespacesResponseDto>>
+{
+    public async Task<Result<MemoryNamespacesResponseDto>> HandleAsync(ListMcpNamespacesQuery request, CancellationToken ct)
+    {
+        var sw = Stopwatch.StartNew();
+        var defaultNs = options.Value.Storage.GetEffectiveDefaultNamespace();
+        var filterNs = request.Namespace?.Trim() ?? string.Empty;
+
+        try
+        {
+            MemoryNamespaceItemDto[] items;
+            if (string.IsNullOrWhiteSpace(filterNs))
+            {
+                var all = await memoryStore.ListNamespacesAsync(ct).ConfigureAwait(false);
+                items = all.Select(MemoryGuardHelper.ToNamespaceItemDto).ToArray();
+            }
+            else
+            {
+                var info = await memoryStore.GetNamespaceInfoAsync(filterNs, ct).ConfigureAwait(false);
+                if (info is null)
+                {
+                    sw.Stop();
+                    await auditService.RecordAsync(
+                        request.ClientLabel,
+                        VaultraConstants.AuditCategories.McpTools,
+                        "memory_namespaces",
+                        VaultraConstants.AuditOutcomes.Error,
+                        sw.ElapsedMilliseconds,
+                        $"Namespace '{filterNs}' was not found.",
+                        sourceIp: request.SourceIp,
+                        ct: ct).ConfigureAwait(false);
+
+                    return Result<MemoryNamespacesResponseDto>.Failure(
+                        VaultraConstants.ErrorCodes.NotFound,
+                        $"Namespace '{filterNs}' was not found.",
+                        StatusCodes.Status404NotFound);
+                }
+
+                items = [MemoryGuardHelper.ToNamespaceItemDto(info)];
+            }
+
+            sw.Stop();
+            await auditService.RecordAsync(
+                request.ClientLabel,
+                VaultraConstants.AuditCategories.McpTools,
+                "memory_namespaces",
+                VaultraConstants.AuditOutcomes.Success,
+                sw.ElapsedMilliseconds,
+                $"provider={memoryStore.ProviderId} filter={(string.IsNullOrEmpty(filterNs) ? "*" : filterNs)} total={items.Length}",
+                sourceIp: request.SourceIp,
+                ct: ct).ConfigureAwait(false);
+
+            return Result<MemoryNamespacesResponseDto>.Success(new MemoryNamespacesResponseDto(
+                Provider: memoryStore.ProviderId,
+                DefaultNamespace: defaultNs,
+                SupportsMultipleNamespaces: memoryStore.Capabilities.SupportsMultipleNamespaces,
+                Total: items.Length,
+                Namespaces: items));
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            sw.Stop();
+            logger.LogWarning(ex, "Namespace discovery failed during memory_namespaces.");
+            await auditService.RecordAsync(
+                request.ClientLabel,
+                VaultraConstants.AuditCategories.DeniedError,
+                "memory_namespaces",
+                VaultraConstants.AuditOutcomes.Error,
+                sw.ElapsedMilliseconds,
+                $"Namespace discovery failed ({ex.GetType().Name}).",
+                sourceIp: request.SourceIp,
+                ct: ct).ConfigureAwait(false);
+
+            return Result<MemoryNamespacesResponseDto>.Failure(
+                VaultraConstants.ErrorCodes.StorageError,
+                "Storage namespace query failed. Check server logs for details.",
+                StatusCodes.Status502BadGateway);
+        }
+    }
+}
+
+// --- 11. EnsureNamespaceCommand (MCP memory_namespace_create) ---
+
+public sealed record EnsureNamespaceCommand(
+    string Namespace,
+    string ClientLabel = "MCP Client",
+    string? SourceIp = null) : IRequest<Result<MemoryNamespaceCreateResponseDto>>;
+
+public sealed class EnsureNamespaceCommandValidator : AbstractValidator<EnsureNamespaceCommand>
+{
+    public EnsureNamespaceCommandValidator()
+    {
+        RuleFor(x => x.Namespace)
+            .NotEmpty()
+            .MaximumLength(64)
+            .Must(MemoryValidationRules.IsValidCreateNamespace)
+            .WithMessage("namespace must be 1..64 characters, start with a letter or digit, contain only letters, digits, '.', '_', or '-', and must not contain '..'.");
+    }
+}
+
+public sealed class EnsureNamespaceHandler(
+    IMemoryStore memoryStore,
+    IEmbeddingProvider embeddingProvider,
+    IAuditService auditService,
+    ISseEventBroadcaster sseBroadcaster,
+    IOptions<VaultraOptions> options,
+    ILogger<EnsureNamespaceHandler> logger) : IRequestHandler<EnsureNamespaceCommand, Result<MemoryNamespaceCreateResponseDto>>
+{
+    public async Task<Result<MemoryNamespaceCreateResponseDto>> HandleAsync(EnsureNamespaceCommand request, CancellationToken ct)
+    {
+        var sw = Stopwatch.StartNew();
+        var targetNs = request.Namespace.Trim();
+
+        // Guard 1: Secret-Guard scan on namespace name
+        var secretCheck = SecretGuard.Scan(targetNs, options.Value.Auth.GetAcceptedPatPrefixes());
+        if (secretCheck.IsBlocked)
+        {
+            sw.Stop();
+            await auditService.RecordAsync(
+                request.ClientLabel,
+                VaultraConstants.AuditCategories.DeniedError,
+                "memory_namespace_create",
+                VaultraConstants.AuditOutcomes.Blocked,
+                sw.ElapsedMilliseconds,
+                $"Secret-Guard blocked namespace name (rule={secretCheck.RuleName}).",
+                sourceIp: request.SourceIp,
+                ct: ct).ConfigureAwait(false);
+
+            return Result<MemoryNamespaceCreateResponseDto>.Failure(
+                VaultraConstants.ErrorCodes.SecretBlocked,
+                secretCheck.Message!,
+                StatusCodes.Status400BadRequest);
+        }
+
+        // Guard 2: Provider multi-namespace capability
+        if (!memoryStore.Capabilities.SupportsMultipleNamespaces)
+        {
+            sw.Stop();
+            await auditService.RecordAsync(
+                request.ClientLabel,
+                VaultraConstants.AuditCategories.DeniedError,
+                "memory_namespace_create",
+                VaultraConstants.AuditOutcomes.Denied,
+                sw.ElapsedMilliseconds,
+                $"Provider '{memoryStore.ProviderId}' does not support multiple namespaces.",
+                sourceIp: request.SourceIp,
+                ct: ct).ConfigureAwait(false);
+
+            return Result<MemoryNamespaceCreateResponseDto>.Failure(
+                VaultraConstants.ErrorCodes.UnsupportedOperation,
+                "The active storage provider does not support creating multiple namespaces.",
+                StatusCodes.Status400BadRequest);
+        }
+
+        try
+        {
+            // Guard 3: browse_only / legacy-qdrant-flat protection
+            var (writeGuardError, existingInfo) = await MemoryGuardHelper.EnsureNamespaceWritableAsync(
+                memoryStore,
+                options.Value,
+                targetNs,
+                ct).ConfigureAwait(false);
+            if (writeGuardError is not null)
+            {
+                sw.Stop();
+                await auditService.RecordAsync(
+                    request.ClientLabel,
+                    VaultraConstants.AuditCategories.DeniedError,
+                    "memory_namespace_create",
+                    VaultraConstants.AuditOutcomes.Denied,
+                    sw.ElapsedMilliseconds,
+                    $"Blocked namespace creation for browse_only target '{targetNs}'.",
+                    sourceIp: request.SourceIp,
+                    ct: ct).ConfigureAwait(false);
+
+                return Result<MemoryNamespaceCreateResponseDto>.Failure(writeGuardError);
+            }
+
+            var existedBefore = existingInfo is not null;
+            if (!existedBefore)
+            {
+                var embedStatus = embeddingProvider.GetStatus();
+                int? vectorDims = embedStatus.Dimensions is > 0 ? embedStatus.Dimensions : null;
+                await memoryStore.EnsureNamespaceAsync(targetNs, vectorDims, ct).ConfigureAwait(false);
+            }
+
+            var finalInfo = await memoryStore.GetNamespaceInfoAsync(targetNs, ct).ConfigureAwait(false)
+                ?? existingInfo
+                ?? new MemoryNamespaceInfo(
+                    Name: targetNs,
+                    Mode: VaultraConstants.NamespaceModeFull,
+                    Count: 0,
+                    VectorSize: null,
+                    VectorDistance: VaultraConstants.DefaultVectorDistance,
+                    VectorName: null,
+                    Status: "green",
+                    ProviderId: memoryStore.ProviderId,
+                    Badge: null);
+
+            var status = existedBefore ? "exists" : "created";
+            sw.Stop();
+            await auditService.RecordAsync(
+                request.ClientLabel,
+                VaultraConstants.AuditCategories.McpTools,
+                "memory_namespace_create",
+                VaultraConstants.AuditOutcomes.Success,
+                sw.ElapsedMilliseconds,
+                $"provider={memoryStore.ProviderId} ns={targetNs} status={status}",
+                sourceIp: request.SourceIp,
+                ct: ct).ConfigureAwait(false);
+
+            if (!existedBefore)
+            {
+                sseBroadcaster.Publish(VaultraConstants.SseEvents.MemoryChanged, new
+                {
+                    action = "namespace_created",
+                    @namespace = targetNs,
+                    collection = targetNs,
+                    provider = memoryStore.ProviderId
+                });
+            }
+
+            return Result<MemoryNamespaceCreateResponseDto>.Success(new MemoryNamespaceCreateResponseDto(
+                Status: status,
+                Provider: memoryStore.ProviderId,
+                Namespace: MemoryGuardHelper.ToNamespaceItemDto(finalInfo)));
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            sw.Stop();
+            logger.LogWarning(ex, "Namespace creation failed during memory_namespace_create for {Namespace}.", LogSanitizer.Sanitize(targetNs));
+            await auditService.RecordAsync(
+                request.ClientLabel,
+                VaultraConstants.AuditCategories.DeniedError,
+                "memory_namespace_create",
+                VaultraConstants.AuditOutcomes.Error,
+                sw.ElapsedMilliseconds,
+                $"Namespace creation failed ({ex.GetType().Name}).",
+                sourceIp: request.SourceIp,
+                ct: ct).ConfigureAwait(false);
+
+            return Result<MemoryNamespaceCreateResponseDto>.Failure(
+                VaultraConstants.ErrorCodes.StorageError,
+                "Storage namespace creation failed. Check server logs for details.",
+                StatusCodes.Status502BadGateway);
+        }
+    }
+}
+
+internal static partial class MemoryValidationRules
+{
+    [GeneratedRegex(@"^[A-Za-z0-9._-]+$", RegexOptions.Compiled, 100)]
+    private static partial Regex SafeNamespaceRegex();
+
+    [GeneratedRegex(@"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$", RegexOptions.Compiled, 100)]
+    private static partial Regex StrictCreateNamespaceRegex();
+
+    public static bool IsValidOptionalNamespace(string? ns, int maxLength)
+    {
+        if (string.IsNullOrWhiteSpace(ns))
+        {
+            return true;
+        }
+
+        var trimmed = ns.Trim();
+        return trimmed.Length <= maxLength &&
+               trimmed is not ("." or "..") &&
+               !trimmed.Contains("..", StringComparison.Ordinal) &&
+               SafeNamespaceRegex().IsMatch(trimmed);
+    }
+
+    public static bool IsValidCreateNamespace(string? ns)
+    {
+        if (string.IsNullOrWhiteSpace(ns))
+        {
+            return false;
+        }
+
+        var trimmed = ns.Trim();
+        return trimmed.Length <= 64 &&
+               !trimmed.Contains("..", StringComparison.Ordinal) &&
+               StrictCreateNamespaceRegex().IsMatch(trimmed);
+    }
+
+    public static bool IsValidOptionalCategoryFilter(string? category, VaultraOptions options)
+    {
+        var trimmed = (category ?? VaultraConstants.MemoryCategories.Any).Trim();
+        if (string.IsNullOrEmpty(trimmed) ||
+            string.Equals(trimmed, VaultraConstants.MemoryCategories.Any, StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(trimmed, "All", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        if (!options.Storage.IsCategoryStrict())
+        {
+            return true;
+        }
+
+        return options.Storage.GetEffectiveAllowedCategories()
+            .Contains(trimmed, StringComparer.OrdinalIgnoreCase);
+    }
+
+    public static bool IsValidPointId(string? id, int maxLength)
+    {
+        if (string.IsNullOrWhiteSpace(id))
+        {
+            return false;
+        }
+
+        var trimmed = id.Trim();
+        return trimmed.Length <= maxLength &&
+               !trimmed.Contains("..", StringComparison.Ordinal) &&
+               !trimmed.Any(char.IsControl);
+    }
+}
+
+internal static class MemoryGuardHelper
+{
+    public static async Task<bool> IsDeleteAllowedAsync(
+        IDbContextFactory<ControlPlaneDbContext> dbContextFactory,
+        VaultraOptions options,
+        bool isStdioCaller,
+        CancellationToken ct)
+    {
+        await using var db = await dbContextFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
+        var setting = await db.AppSettings
+            .AsNoTracking()
+            .FirstOrDefaultAsync(s => s.Key == VaultraConstants.AllowRemoteDeleteSettingKey, ct)
+            .ConfigureAwait(false);
+
+        var allowRemoteDelete = string.Equals(setting?.Value, "true", StringComparison.OrdinalIgnoreCase);
+        return allowRemoteDelete || (isStdioCaller && options.AllowStdioDelete);
+    }
+
+    public static async Task<(AppError? Error, MemoryNamespaceInfo? ExistingInfo)> EnsureNamespaceWritableAsync(
+        IMemoryStore memoryStore,
+        VaultraOptions options,
+        string targetNs,
+        CancellationToken ct)
+    {
+        var defaultNs = options.Storage.GetEffectiveDefaultNamespace();
+        if (memoryStore.Capabilities.LegacyQdrantFlatCompatible &&
+            !string.Equals(targetNs, defaultNs, StringComparison.Ordinal))
+        {
+            return (
+                new AppError(
+                    VaultraConstants.ErrorCodes.NamespaceBrowseOnly,
+                    $"Namespace '{targetNs}' is Browse Only under legacy-qdrant-flat profile. Modifications are restricted to '{defaultNs}'.",
+                    StatusCodes.Status400BadRequest),
+                null);
+        }
+
+        var existingNs = await memoryStore.GetNamespaceInfoAsync(targetNs, ct).ConfigureAwait(false);
+        if (existingNs is not null &&
+            string.Equals(existingNs.Mode, VaultraConstants.NamespaceModeBrowseOnly, StringComparison.OrdinalIgnoreCase))
+        {
+            return (
+                new AppError(
+                    VaultraConstants.ErrorCodes.NamespaceBrowseOnly,
+                    $"Namespace '{targetNs}' is Browse Only and cannot be modified.",
+                    StatusCodes.Status400BadRequest),
+                existingNs);
+        }
+
+        return (null, existingNs);
+    }
+
+    public static string BuildDocumentPreview(string document) =>
+        document.Length > 240 ? document[..240] + "..." : document;
+
+    public static MemoryNamespaceItemDto ToNamespaceItemDto(MemoryNamespaceInfo info) =>
+        new(
+            Name: info.Name,
+            Mode: info.Mode,
+            Writable: !string.Equals(info.Mode, VaultraConstants.NamespaceModeBrowseOnly, StringComparison.OrdinalIgnoreCase),
+            Count: info.Count,
+            VectorSize: info.VectorSize,
+            VectorDistance: info.VectorDistance,
+            VectorName: info.VectorName,
+            Status: info.Status,
+            ProviderId: info.ProviderId,
+            Badge: info.Badge);
 }
 
 internal static class MemorySliceMapper

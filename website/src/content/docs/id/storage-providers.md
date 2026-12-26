@@ -160,7 +160,7 @@ Perilaku utama pada Mode A:
 
 Ingin performa dan skala **SQLite** atau **Qdrant** sebagai storage utama sekaligus tetap bisa menelusuri catatan di Obsidian Graph View atau mencadangkannya lewat Git/Syncthing? Aktifkan **Mode B (`Vaultra.Mirror.Obsidian`)**.
 
-Mode B memproyeksikan setiap `memory_store`, `memory_forget`, dan perubahan di Dasbor **satu arah** dari storage utama ke file Markdown — bebas konflik *two-way sync*.
+Mode B memproyeksikan setiap `memory_store`, `memory_forget`, `memory_forget_batch`, dan perubahan di Dasbor **satu arah** dari storage utama ke file Markdown — bebas konflik *two-way sync*.
 
 ```json
 {

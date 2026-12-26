@@ -116,7 +116,7 @@ The **Auth & Connectors** tab centralizes OAuth 2.1, Static PAT lifecycle, and d
 - **OAuth 2.1 Connector Card:** Copy your **MCP Server URL** (`.../mcp`) and **Client ID** (`vlt_client_*`), inspect the current secret fingerprint, and click **Rotate Secret** in either **`grace_10m`** (10-minute dual-secret overlap) or **`revoke_now`** mode.
 - **Pending Consent Queue:** Inspect `client_id`, `scope`, `redirect_uri`, `PKCE S256` challenge preview, and expiration countdown, then **Approve** or **Deny**.
 - **Personal Access Tokens (`vlt_live_*`):** Mint labeled PATs with optional expiry days (plaintext displayed once), view `LastUsedUtc`, and revoke individual PATs or active OAuth refresh token families (`DELETE /admin/api/tokens/{id}`).
-- **Remote Delete Master Switch (`allow_remote_delete`):** Persisted in SQLite `app_settings` (`OFF` by default). Controls whether remote MCP clients are allowed to execute `memory_forget`.
+- **Remote Delete Master Switch (`allow_remote_delete`):** Persisted in SQLite `app_settings` (`OFF` by default). Controls whether remote MCP clients are allowed to execute `memory_forget` and `memory_forget_batch`.
 
 ### 5. Audit Log {#tab-audit-log}
 

@@ -279,6 +279,97 @@ public sealed class QdrantAndSecurityTests
     }
 
     [Fact]
+    public async Task QdrantMemoryStore_DeleteManyAsync_CallsPointsDeleteRejectsBrowseOnlyAndSanitizesHttpErrors()
+    {
+        var deletePayloads = new List<(string Path, string Body)>();
+        var returnServerError = false;
+        var handler = new DelegateHttpMessageHandler(async (req, ct) =>
+        {
+            if (req.Method == HttpMethod.Get && req.RequestUri!.AbsolutePath == "/collections/writable_col")
+            {
+                return JsonResponse("""
+                    {
+                      "result": {
+                        "status": "green",
+                        "points_count": 5,
+                        "config": { "params": { "vectors": { "size": 384, "distance": "Cosine" } } }
+                      }
+                    }
+                    """);
+            }
+
+            if (req.Method == HttpMethod.Get && req.RequestUri!.AbsolutePath == "/collections/readonly_named")
+            {
+                return JsonResponse("""
+                    {
+                      "result": {
+                        "status": "green",
+                        "points_count": 5,
+                        "config": { "params": { "vectors": { "named-vec": { "size": 384, "distance": "Cosine" } } } }
+                      }
+                    }
+                    """);
+            }
+
+            if (req.Method == HttpMethod.Post && req.RequestUri!.AbsolutePath == "/collections/writable_col/points/delete")
+            {
+                var body = await req.Content!.ReadAsStringAsync(ct);
+                deletePayloads.Add((req.RequestUri.PathAndQuery, body));
+                if (returnServerError)
+                {
+                    return new HttpResponseMessage(HttpStatusCode.InternalServerError)
+                    {
+                        Content = new StringContent("secret internal stack trace", Encoding.UTF8, "text/plain")
+                    };
+                }
+
+                return JsonResponse("""{"result":{"status":"completed"}}""");
+            }
+
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        });
+
+        var options = new VaultraOptions();
+        options.Storage.Provider = VaultraConstants.StorageProviders.Qdrant;
+        options.Storage.Qdrant.Profile = VaultraConstants.QdrantProfiles.Standard;
+        options.Storage.Qdrant.PrimaryCollection = "writable_col";
+
+        using var httpClient = new HttpClient(handler) { BaseAddress = new Uri("http://127.0.0.1:6333") };
+        var store = new QdrantMemoryStore(httpClient, Options.Create(options), NullLogger<QdrantMemoryStore>.Instance);
+
+        // 1. Empty list -> 0 with zero HTTP calls
+        Assert.Equal(0, await store.DeleteManyAsync("writable_col", []));
+        Assert.Empty(deletePayloads);
+
+        // 2. Writable collection -> POST /collections/writable_col/points/delete?wait=true with deduplicated points
+        var id1 = "886313e1-3b8a-5372-9b90-0c9aee199e5d";
+        var id2 = "11111111-2222-5333-8444-555555555555";
+        var deletedCount = await store.DeleteManyAsync("writable_col", [id1, id2, id1]);
+        Assert.Equal(2, deletedCount);
+        var call = Assert.Single(deletePayloads);
+        Assert.Equal("/collections/writable_col/points/delete?wait=true", call.Path);
+        using (var payloadDoc = JsonDocument.Parse(call.Body))
+        {
+            var pts = payloadDoc.RootElement.GetProperty("points").EnumerateArray().Select(p => p.GetString()!).ToArray();
+            Assert.Equal<string>([id1, id2], pts);
+        }
+
+        // 3. browse_only collection -> rejects BEFORE issuing POST /points/delete
+        deletePayloads.Clear();
+        await Assert.ThrowsAsync<InvalidOperationException>(() => store.DeleteManyAsync("readonly_named", [id1]));
+        Assert.Empty(deletePayloads);
+
+        // 4. Non-existent collection -> returns 0 cleanly
+        Assert.Equal(0, await store.DeleteManyAsync("missing_col", [id1]));
+
+        // 5. HTTP 500 error -> sanitized InvalidOperationException (never leaks response body)
+        returnServerError = true;
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => store.DeleteManyAsync("writable_col", [id1]));
+        Assert.Contains("HTTP 500", ex.Message);
+        Assert.DoesNotContain("secret internal stack trace", ex.Message);
+    }
+
+    [Fact]
     public async Task HttpSecurityHelpers_EnforceClientIpAntiSpoofingSameOriginCspAndCgroupLimits()
     {
         // 1. Right-to-left XFF via UseForwardedHeaders; never leftmost spoofed IP

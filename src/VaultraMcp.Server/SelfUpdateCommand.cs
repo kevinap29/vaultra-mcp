@@ -1057,7 +1057,8 @@ public static partial class SelfUpdateCommand
 
             var isDirEntry = entry.FullName.EndsWith('/') || entry.FullName.EndsWith('\\');
             var normalized = NormalizeArchiveEntryName(entry.FullName).TrimEnd('/');
-            if (string.IsNullOrWhiteSpace(normalized))
+            if (string.IsNullOrWhiteSpace(normalized) ||
+                (isDirEntry && string.Equals(normalized, ".", StringComparison.Ordinal)))
             {
                 if (isDirEntry)
                 {
@@ -1206,11 +1207,15 @@ public static partial class SelfUpdateCommand
                 return new ExtractionOutcome(false, [], 0, "Archive rejected: symbolic link, hard link, or special entries are not permitted.");
             }
 
-            var isDirEntry = entry.EntryType == TarEntryType.Directory ||
-                             entry.Name.EndsWith('/') ||
-                             entry.Name.EndsWith('\\');
+            var isDirEntry = entry.EntryType == TarEntryType.Directory;
+            if (!isDirEntry && (entry.Name.EndsWith('/') || entry.Name.EndsWith('\\')))
+            {
+                return new ExtractionOutcome(false, [], 0, "Archive rejected by Tar-Slip guard: non-directory entry cannot end with a path separator.");
+            }
+
             var normalized = NormalizeArchiveEntryName(entry.Name).TrimEnd('/');
-            if (string.IsNullOrWhiteSpace(normalized))
+            if (string.IsNullOrWhiteSpace(normalized) ||
+                (isDirEntry && string.Equals(normalized, ".", StringComparison.Ordinal)))
             {
                 if (isDirEntry)
                 {

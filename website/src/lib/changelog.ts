@@ -101,14 +101,157 @@ export const PLANNED_ROADMAP: readonly RoadmapItem[] = [
 
 export const CHANGELOG_RELEASES: ChangelogRelease[] = [
 	{
+		id: 'v1.0.2',
+		version: 'v1.0.2',
+		date: '2026-12-26',
+		tests: TEST_COUNT_RATIO,
+		badges: ['latest', 'security'],
+		releaseUrl: `${EXTERNAL_LINKS.github}/releases/tag/v1.0.2`,
+		compareUrl: `${EXTERNAL_LINKS.github}/compare/v1.0.1...v1.0.2`,
+		compareLabel: 'v1.0.1...v1.0.2',
+		shaUrl: `${EXTERNAL_LINKS.github}/releases/download/v1.0.2/SHA256SUMS.txt`,
+		hasUpgradeBlock: true,
+		summary: {
+			en: 'Full 9-Tool MCP Lifecycle, JSON Schema 2020-12 + `outputSchema` Precision, Batch Delete & Linux Installer Tar-Root Fix',
+			id: 'Siklus Hidup 9 Tool MCP Lengkap, Presisi JSON Schema 2020-12 + `outputSchema`, Hapus Batch & Perbaikan Tar-Root Installer Linux'
+		},
+		groups: [
+			{
+				category: 'added',
+				items: [
+					{
+						lead: {
+							en: '5 New MCP Lifecycle Tools (9 Tools Total):',
+							id: '5 Tool Siklus Hidup MCP Baru (Total 9 Tool):'
+						},
+						text: {
+							en: 'Expanded Vaultra MCP to a complete 9-tool memory and namespace lifecycle across `--stdio` and Streamable HTTP `/mcp`:',
+							id: 'Memperluas Vaultra MCP menjadi siklus hidup memori dan namespace lengkap berisi 9 tool pada `--stdio` maupun Streamable HTTP `/mcp`:'
+						},
+						subItems: [
+							{
+								en: '`memory_list`: Read-only paginated enumeration without requiring semantic queries (`namespace`, `category`, `repo_name`, `include_global`, substring `query`, `sort`: `newest|oldest|repo_asc`, `limit: 1..100`, cursor `offset`).',
+								id: '`memory_list`: Enumerasi berhalaman read-only tanpa query semantik (`namespace`, `category`, `repo_name`, `include_global`, filter substring `query`, `sort`: `newest|oldest|repo_asc`, `limit: 1..100`, kursor `offset`).'
+							},
+							{
+								en: '`memory_get`: Exact read-only single-record lookup by `point_id` returning full document text, metadata, links, and `source_path`.',
+								id: '`memory_get`: Pencarian tepat satu catatan read-only berdasarkan `point_id` dengan isi dokumen lengkap, metadata, link, dan `source_path`.'
+							},
+							{
+								en: '`memory_forget_batch`: 4-layer guarded bulk deletion for `1..50` `point_ids` (`allow_remote_delete`/`AllowStdioDelete`, `browse_only` rejection, ID validation + deduplication, two-step `confirm=false` preview `confirmation_required` -> `confirm=true` `deleted`).',
+								id: '`memory_forget_batch`: Penghapusan massal terjaga 4 lapis untuk `1..50` `point_ids` (`allow_remote_delete`/`AllowStdioDelete`, penolakan `browse_only`, validasi + deduplikasi ID, pratinjau 2 tahap `confirm=false` `confirmation_required` -> `confirm=true` `deleted`).'
+							},
+							{
+								en: '`memory_namespaces` & `memory_namespace_create`: Read-only discovery/single-namespace inspection plus idempotent namespace creation (`^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$`, `SecretGuard` scanned, rejects `browse_only` and single-namespace providers with `UNSUPPORTED_OPERATION`).',
+								id: '`memory_namespaces` & `memory_namespace_create`: Discovery/inspeksi namespace read-only serta pembuatan namespace idempoten (`^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$`, dipindai `SecretGuard`, menolak `browse_only` dan provider single-namespace dengan `UNSUPPORTED_OPERATION`).'
+							}
+						]
+					},
+					{
+						lead: {
+							en: 'JSON Schema 2020-12 Input Constraints & Typed `outputSchema` + `StructuredContent`:',
+							id: 'Batasan Input JSON Schema 2020-12 & `outputSchema` + `StructuredContent` Bertipe:'
+						},
+						text: {
+							en: 'All 9 MCP tools now expose formal JSON Schema 2020-12 input constraints (`enum`, `minimum`, `maximum`, `minLength`, `maxLength`, `minItems`, `maxItems`), strongly typed `outputSchema`, and dual `TextContentBlock` + `StructuredContent` responses verified by `85/85` automated tests.',
+							id: 'Seluruh 9 tool MCP kini mengekspos batasan input formal JSON Schema 2020-12 (`enum`, `minimum`, `maximum`, `minLength`, `maxLength`, `minItems`, `maxItems`), `outputSchema` bertipe ketat, serta respons ganda `TextContentBlock` + `StructuredContent` terverifikasi `85/85` tes otomatis.'
+						}
+					},
+					{
+						lead: {
+							en: 'Caller-Aware `delete_enabled` & Provider Batch Deletion (`DeleteManyAsync` / `OnDeletedManyAsync`):',
+							id: '`delete_enabled` Sadar Pemanggil & Hapus Batch Provider (`DeleteManyAsync` / `OnDeletedManyAsync`):'
+						},
+						text: {
+							en: 'Added `delete_enabled` to `memory_status` plus transactional `IMemoryStore.DeleteManyAsync` across SQLite, Qdrant, and Obsidian providers and `IMemoryMirror.OnDeletedManyAsync` preserving Obsidian Mode B managed-frontmatter protection (`id:` + `stored_by:`/`stored_at:`) so human notes are never deleted.',
+							id: 'Menambahkan `delete_enabled` pada `memory_status` serta `IMemoryStore.DeleteManyAsync` lintas SQLite, Qdrant, dan Obsidian bersama `IMemoryMirror.OnDeletedManyAsync` yang menjaga proteksi frontmatter terkelola Obsidian Mode B agar catatan manusia tidak pernah terhapus.'
+						}
+					}
+				]
+			},
+			{
+				category: 'fixed',
+				items: [
+					{
+						lead: {
+							en: 'Linux/macOS Installer & `vaultra update` Tar Root `.` Entry Fix:',
+							id: 'Perbaikan Entri Root Tar `.` pada Installer Linux/macOS & `vaultra update`:'
+						},
+						text: {
+							en: 'Fixed `scripts/install.sh` (both Python `tarfile` and POSIX `awk` paths), `scripts/install.ps1`, and `vaultra update` (`SelfUpdateCommand`) rejecting valid GNU/BSD `.tar.gz` release archives containing a leading root `.` directory entry (`invalid path segment in \'.\'`) while keeping all Tar-Slip, Zip-Slip, non-directory `.`, nested `.`/`..`, and symlink rejection guards intact.',
+							id: 'Memperbaiki `scripts/install.sh` (jalur Python `tarfile` maupun POSIX `awk`), `scripts/install.ps1`, dan `vaultra update` (`SelfUpdateCommand`) yang sebelumnya menolak arsip rilis `.tar.gz` GNU/BSD valid dengan entri direktori root `.` (`invalid path segment in \'.\'`) tanpa melemahkan proteksi Tar-Slip, Zip-Slip, non-direktori `.`, nested `.`/`..`, maupun symlink.'
+						}
+					}
+				]
+			}
+		]
+	},
+	{
+		id: 'v1.0.1',
+		version: 'v1.0.1',
+		date: '2026-12-26',
+		tests: '79/79',
+		badges: ['security'],
+		releaseUrl: `${EXTERNAL_LINKS.github}/releases/tag/v1.0.1`,
+		compareUrl: `${EXTERNAL_LINKS.github}/compare/v1.0.0...v1.0.1`,
+		compareLabel: 'v1.0.0...v1.0.1',
+		shaUrl: `${EXTERNAL_LINKS.github}/releases/download/v1.0.1/SHA256SUMS.txt`,
+		hasUpgradeBlock: true,
+		summary: {
+			en: 'MCP Tool Annotations & Rich TDQS Descriptions, CodeQL SAST, Glama.ai Ownership & GitHub Sponsors',
+			id: 'Anotasi Tool MCP & Deskripsi TDQS Kaya, CodeQL SAST, Verifikasi Glama.ai & GitHub Sponsors'
+		},
+		groups: [
+			{
+				category: 'added',
+				items: [
+					{
+						lead: {
+							en: 'MCP Tool Annotations & Rich TDQS Descriptions:',
+							id: 'Anotasi Tool MCP & Deskripsi TDQS Lengkap:'
+						},
+						text: {
+							en: 'Added MCP behavioral annotations (`ReadOnly`, `Destructive`, `Idempotent`, `OpenWorld`), rich agent-facing tool/parameter descriptions, and shared `ServerInstructions` verified by automated stdio contract coverage (`79/79` tests passing).',
+							id: 'Menambahkan anotasi perilaku MCP (`ReadOnly`, `Destructive`, `Idempotent`, `OpenWorld`), deskripsi tool/parameter yang jelas untuk agen, serta `ServerInstructions` bersama yang terverifikasi tes kontrak stdio (`79/79` tes lolos).'
+						}
+					},
+					{
+						lead: {
+							en: 'CodeQL SAST Workflow, Glama.ai Verification & GitHub Sponsors:',
+							id: 'Workflow CodeQL SAST, Verifikasi Glama.ai & GitHub Sponsors:'
+						},
+						text: {
+							en: 'Added automated GitHub CodeQL security analysis workflow, `glama.json` ownership verification with the Glama MCP directory badge, GitHub Sponsors support UI, and visual README dashboard previews.',
+							id: 'Menambahkan workflow analisis keamanan otomatis GitHub CodeQL, verifikasi kepemilikan `glama.json` beserta lencana direktori Glama MCP, UI dukungan GitHub Sponsors, dan pratinjau visual Dasbor di README.'
+						}
+					}
+				]
+			},
+			{
+				category: 'changed',
+				items: [
+					{
+						lead: {
+							en: 'Dependabot Dependency Updates & Major-Bump Guard:',
+							id: 'Pembaruan Dependensi Dependabot & Pengaman Major-Bump:'
+						},
+						text: {
+							en: 'Updated `FluentValidation` and GitHub Actions dependencies via Dependabot and added SemVer-major ignore rules to keep `.NET 10` and SvelteKit builds predictable.',
+							id: 'Memperbarui `FluentValidation` serta dependensi GitHub Actions melalui Dependabot dan menambahkan aturan abaikan major SemVer agar build `.NET 10` dan SvelteKit tetap stabil.'
+						}
+					}
+				]
+			}
+		]
+	},
+	{
 		id: 'v1.0.0',
 		version: 'v1.0.0',
 		date: '2026-12-25',
-		tests: TEST_COUNT_RATIO,
-		badges: ['latest', 'security', 'public'],
+		tests: '78/78',
+		badges: ['security', 'public'],
 		releaseUrl: `${EXTERNAL_LINKS.github}/releases/tag/v1.0.0`,
-		compareUrl: `${EXTERNAL_LINKS.github}/compare/v1.0.0...HEAD`,
-		compareLabel: 'v1.0.0...HEAD',
+		compareUrl: null,
 		shaUrl: `${EXTERNAL_LINKS.github}/releases/download/v1.0.0/SHA256SUMS.txt`,
 		hasUpgradeBlock: true,
 		summary: {

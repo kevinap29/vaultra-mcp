@@ -160,7 +160,7 @@ Key operational behaviors in Mode A:
 
 Want the speed or scale of **SQLite** or **Qdrant** as your primary backend while still browsing, visualizing in Obsidian Graph View, or backing up your agent's knowledge in Git/Syncthing? Enable **Mode B (`Vaultra.Mirror.Obsidian`)**.
 
-Mode B projects every `memory_store`, `memory_forget`, and Dashboard edit **one-way** from your primary store into Markdown files — completely eliminating two-way sync conflicts.
+Mode B projects every `memory_store`, `memory_forget`, `memory_forget_batch`, and Dashboard edit **one-way** from your primary store into Markdown files — completely eliminating two-way sync conflicts.
 
 ```json
 {

@@ -117,7 +117,7 @@ Tab **Auth & Connectors** memusatkan manajemen OAuth 2.1, siklus hidup Static PA
 - **Kartu Konektor OAuth 2.1:** Salin **MCP Server URL** (`.../mcp`) dan **Client ID** (`vlt_client_*`), periksa fingerprint secret saat ini, dan klik **Rotate Secret** dalam mode **`grace_10m`** (masa tenggang 10 menit) atau **`revoke_now`**.
 - **Antrean Consent Menunggu:** Lihat `client_id`, `scope`, `redirect_uri`, pratinjau tantangan `PKCE S256`, dan hitung mundur kedaluwarsa, lalu klik **Approve** atau **Deny**.
 - **Personal Access Token (`vlt_live_*`):** Buat PAT berlabel dengan masa kedaluwarsa opsional (plaintext tampil sekali), pantau `LastUsedUtc`, dan cabut PAT atau keluarga refresh token OAuth (`DELETE /admin/api/tokens/{id}`).
-- **Master Switch Remote Delete (`allow_remote_delete`):** Disimpan di `app_settings` SQLite (default `OFF`). Mengontrol apakah klien MCP remote boleh menjalankan `memory_forget`.
+- **Master Switch Remote Delete (`allow_remote_delete`):** Disimpan di `app_settings` SQLite (default `OFF`). Mengontrol apakah klien MCP remote boleh menjalankan `memory_forget` dan `memory_forget_batch`.
 
 ### 5. Audit Log {#tab-audit-log}
 

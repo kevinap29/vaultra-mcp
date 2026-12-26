@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
@@ -28,6 +29,7 @@ public sealed class SqliteMemoryStore : IMemoryStore, IDisposable
     private readonly ILogger<SqliteMemoryStore> _logger;
     private readonly string _connectionString;
     private readonly SemaphoreSlim _initLock = new(1, 1);
+    private readonly ConcurrentDictionary<string, byte> _ensuredNamespaces = new(StringComparer.Ordinal);
     private volatile bool _initialized;
     private volatile bool _disposed;
 
@@ -108,6 +110,14 @@ public sealed class SqliteMemoryStore : IMemoryStore, IDisposable
             counts[defaultNs] = (0, null);
         }
 
+        foreach (var ensuredNs in _ensuredNamespaces.Keys)
+        {
+            if (!counts.ContainsKey(ensuredNs))
+            {
+                counts[ensuredNs] = (0, null);
+            }
+        }
+
         return counts
             .OrderBy(kv => !string.Equals(kv.Key, defaultNs, StringComparison.Ordinal))
             .ThenBy(kv => kv.Key, StringComparer.Ordinal)
@@ -133,27 +143,17 @@ public sealed class SqliteMemoryStore : IMemoryStore, IDisposable
 
         var trimmed = namespaceName.Trim();
         var list = await ListNamespacesAsync(ct).ConfigureAwait(false);
-        var match = list.FirstOrDefault(n => string.Equals(n.Name, trimmed, StringComparison.Ordinal));
-        if (match is not null)
-        {
-            return match;
-        }
-
-        // SQLite supports dynamic multi-namespace writes; non-empty namespaces are writable.
-        return new MemoryNamespaceInfo(
-            Name: trimmed,
-            Mode: VaultraConstants.NamespaceModeFull,
-            Count: 0,
-            VectorSize: null,
-            VectorDistance: VaultraConstants.DefaultVectorDistance,
-            VectorName: null,
-            Status: "green",
-            ProviderId: ProviderId,
-            Badge: "SQLite Hybrid");
+        return list.FirstOrDefault(n => string.Equals(n.Name, trimmed, StringComparison.Ordinal));
     }
 
-    public Task EnsureNamespaceAsync(string namespaceName, int? vectorDimensions, CancellationToken ct = default) =>
-        EnsureInitializedAsync(ct);
+    public async Task EnsureNamespaceAsync(string namespaceName, int? vectorDimensions, CancellationToken ct = default)
+    {
+        await EnsureInitializedAsync(ct).ConfigureAwait(false);
+        if (!string.IsNullOrWhiteSpace(namespaceName))
+        {
+            _ensuredNamespaces.TryAdd(namespaceName.Trim(), 0);
+        }
+    }
 
     public async Task<IReadOnlyList<MemoryRecord>> SearchAsync(MemorySearchRequest request, CancellationToken ct = default)
     {
@@ -541,6 +541,77 @@ public sealed class SqliteMemoryStore : IMemoryStore, IDisposable
             var affected = await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
             await tx.CommitAsync(ct).ConfigureAwait(false);
             return affected > 0;
+        }
+        catch
+        {
+            await tx.RollbackAsync(ct).ConfigureAwait(false);
+            throw;
+        }
+    }
+
+    public async Task<int> DeleteManyAsync(string namespaceName, IReadOnlyList<string> ids, CancellationToken ct = default)
+    {
+        if (ids is null || ids.Count == 0)
+        {
+            return 0;
+        }
+
+        var cleanedIds = ids
+            .Where(id => !string.IsNullOrWhiteSpace(id))
+            .Select(id => id.Trim())
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+
+        if (cleanedIds.Length == 0)
+        {
+            return 0;
+        }
+
+        await EnsureInitializedAsync(ct).ConfigureAwait(false);
+        var ns = string.IsNullOrWhiteSpace(namespaceName)
+            ? _rootOptions.Storage.GetEffectiveDefaultNamespace()
+            : namespaceName.Trim();
+
+        const int chunkSize = 200;
+        await using var conn = await OpenConnectionAsync(ct).ConfigureAwait(false);
+        await using var tx = conn.BeginTransaction(deferred: false); // BEGIN IMMEDIATE
+        try
+        {
+            var totalDeleted = 0;
+            for (var offset = 0; offset < cleanedIds.Length; offset += chunkSize)
+            {
+                var count = Math.Min(chunkSize, cleanedIds.Length - offset);
+                var placeholders = string.Join(", ", Enumerable.Range(0, count).Select(i => $"@p{i}"));
+
+                await using (var delLinksCmd = conn.CreateCommand())
+                {
+                    delLinksCmd.Transaction = tx;
+                    delLinksCmd.CommandText = $"DELETE FROM memory_links WHERE namespace = @ns AND source_id IN ({placeholders});";
+                    delLinksCmd.Parameters.AddWithValue("@ns", ns);
+                    for (var i = 0; i < count; i++)
+                    {
+                        delLinksCmd.Parameters.AddWithValue($"@p{i}", cleanedIds[offset + i]);
+                    }
+
+                    await delLinksCmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+                }
+
+                await using (var delMemCmd = conn.CreateCommand())
+                {
+                    delMemCmd.Transaction = tx;
+                    delMemCmd.CommandText = $"DELETE FROM memories WHERE namespace = @ns AND id IN ({placeholders});";
+                    delMemCmd.Parameters.AddWithValue("@ns", ns);
+                    for (var i = 0; i < count; i++)
+                    {
+                        delMemCmd.Parameters.AddWithValue($"@p{i}", cleanedIds[offset + i]);
+                    }
+
+                    totalDeleted += await delMemCmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+                }
+            }
+
+            await tx.CommitAsync(ct).ConfigureAwait(false);
+            return totalDeleted;
         }
         catch
         {

@@ -60,7 +60,7 @@ All server modes and operator maintenance commands live under a single binary (`
 | `vaultra download-model` | `--preset bge-small-en-v1.5` `--dir <path>` `--force` (`-f`) | Download and SHA-256 verify `model_optimized.onnx` and `vocab.txt` over HTTPS. |
 | `vaultra mirror-sync` | `[--namespace <ns>]` `[--config <path>]` | Run full one-way Obsidian/Markdown mirror reconciliation for the target namespace. |
 | `vaultra update` | `--check` `--version <vX.Y.Z>` `--yes` (`-y`) `--help` (`-h`) | Check for or atomically install GitHub Releases with fail-closed `SHA256SUMS.txt` verification. |
-| `vaultra --version` | `-v`, `version` | Print `vaultra v1.0.0` and exit. |
+| `vaultra --version` | `-v`, `version` | Print `vaultra v1.0.2` and exit. |
 | `vaultra --help` | `-h`, `help` | Display CLI usage summary. |
 
 Configuration file resolution order:
@@ -102,7 +102,7 @@ Exit codes and status badges:
 | `Vaultra__ListenPort` | `8100` | Kestrel HTTP port. |
 | `Vaultra__TrustProxyHeaders` | `false` | Trust `X-Forwarded-For` and `X-Forwarded-Proto` when direct TCP peer is loopback. |
 | `Vaultra__TrustCloudflareHeaders` | `false` | Trust `CF-Connecting-IP` (enable **only** behind Cloudflare Tunnel/Proxy on loopback). |
-| `Vaultra__AllowStdioDelete` | `false` | Allow `memory_forget` over local `--stdio` even when `allow_remote_delete` is `OFF`. |
+| `Vaultra__AllowStdioDelete` | `false` | Allow `memory_forget` & `memory_forget_batch` over local `--stdio` even when `allow_remote_delete` is `OFF`. |
 | `Vaultra__ControlPlaneSqlitePath` | `data/vaultra-control.db` | Path to control-plane SQLite DB (OAuth, PATs, sessions, settings, audit logs). |
 | `Vaultra__AuditLogRetentionDays` | `30` | Audit log retention window enforced hourly by `ControlPlaneCleanupService`. |
 | `Vaultra__AuditLogMaxRows` | `100000` | Maximum retained audit log rows. |
@@ -167,7 +167,7 @@ Ensure `Vaultra__Embedding__Onnx__ModelDir` points to the exact directory contai
 
 **Symptom:** An AI agent receives `REMOTE_DELETE_DISABLED` (`HTTP 403`) when attempting to preview or delete a memory.
 
-**Fix:** Remote deletion is intentionally `OFF` by default. Open **Dashboard → Auth & Connectors** and toggle **Allow Remote Delete** ON (or set `Vaultra.AllowStdioDelete: true` for local `--stdio` clients). Remind the agent that `memory_forget` still requires a preview (`confirm: false`) followed by explicit confirmation (`confirm: true`).
+**Fix:** Remote deletion is intentionally `OFF` by default. Open **Dashboard → Providers & Setup** and toggle **AllowRemoteDelete Guardrail** ON (or set `Vaultra.AllowStdioDelete: true` for local `--stdio` clients). Remind the agent that `memory_forget` and `memory_forget_batch` still require a preview (`confirm: false`) followed by explicit confirmation (`confirm: true`).
 
 ### Obsidian Notes Skipped by VaultPathGuard {#issue-obsidian-guard}
 

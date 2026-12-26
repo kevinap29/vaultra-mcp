@@ -410,7 +410,8 @@
 									AllowRemoteDelete Guardrail
 								</p>
 								<p class="text-[10px] text-amber-800/80 dark:text-amber-300/80">
-									Default OFF · Controls remote MCP <code class="font-mono">memory_forget</code>
+									Default OFF · Controls remote MCP <code class="font-mono">memory_forget</code> &amp;
+									<code class="font-mono">memory_forget_batch</code>
 								</p>
 							</div>
 							<button

@@ -486,6 +486,11 @@ public sealed class QdrantMemoryStore : IMemoryStore
             ? _rootOptions.Storage.GetEffectiveDefaultNamespace()
             : namespaceName.Trim();
 
+        if (!await EnsureWritableOrMissingAsync(collection, ct).ConfigureAwait(false))
+        {
+            return false;
+        }
+
         var trimmedId = id.Trim();
         object idValue = ulong.TryParse(trimmedId, out var numericId) ? numericId : trimmedId;
         var body = new { points = new[] { idValue } };
@@ -501,7 +506,84 @@ public sealed class QdrantMemoryStore : IMemoryStore
             return false;
         }
 
-        resp.EnsureSuccessStatusCode();
+        if (!resp.IsSuccessStatusCode)
+        {
+            throw new InvalidOperationException($"Qdrant delete failed with HTTP {(int)resp.StatusCode}.");
+        }
+
+        return true;
+    }
+
+    public async Task<int> DeleteManyAsync(string namespaceName, IReadOnlyList<string> ids, CancellationToken ct = default)
+    {
+        if (ids is null || ids.Count == 0)
+        {
+            return 0;
+        }
+
+        var cleanedIds = ids
+            .Where(id => !string.IsNullOrWhiteSpace(id))
+            .Select(id => id.Trim())
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+
+        if (cleanedIds.Length == 0)
+        {
+            return 0;
+        }
+
+        var collection = string.IsNullOrWhiteSpace(namespaceName)
+            ? _rootOptions.Storage.GetEffectiveDefaultNamespace()
+            : namespaceName.Trim();
+
+        if (!await EnsureWritableOrMissingAsync(collection, ct).ConfigureAwait(false))
+        {
+            return 0;
+        }
+
+        var idValues = cleanedIds
+            .Select(id => ulong.TryParse(id, out var numericId) ? (object)numericId : id)
+            .ToArray();
+        var body = new { points = idValues };
+
+        using var resp = await _httpClient.PostAsJsonAsync(
+            $"/collections/{Uri.EscapeDataString(collection)}/points/delete?wait=true",
+            body,
+            JsonOptions,
+            ct).ConfigureAwait(false);
+
+        if (resp.StatusCode == HttpStatusCode.NotFound)
+        {
+            return 0;
+        }
+
+        if (!resp.IsSuccessStatusCode)
+        {
+            throw new InvalidOperationException($"Qdrant batch delete failed with HTTP {(int)resp.StatusCode}.");
+        }
+
+        return cleanedIds.Length;
+    }
+
+    private async Task<bool> EnsureWritableOrMissingAsync(string collection, CancellationToken ct)
+    {
+        var primary = _rootOptions.Storage.GetEffectiveDefaultNamespace();
+        if (_isLegacyFlat && !string.Equals(collection, primary, StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException("Target Qdrant collection is browse_only and cannot be modified.");
+        }
+
+        var nsInfo = await GetNamespaceInfoAsync(collection, ct).ConfigureAwait(false);
+        if (nsInfo is null)
+        {
+            return false;
+        }
+
+        if (string.Equals(nsInfo.Mode, VaultraConstants.NamespaceModeBrowseOnly, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException("Target Qdrant collection is browse_only and cannot be modified.");
+        }
+
         return true;
     }
 

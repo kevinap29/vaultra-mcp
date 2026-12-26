@@ -49,7 +49,7 @@
 		if (hash === 'unreleased' || CHANGELOG_RELEASES.some((rel) => rel.id === hash)) {
 			return hash;
 		}
-		return CHANGELOG_RELEASES[0]?.id ?? 'v1.0.0';
+		return CHANGELOG_RELEASES[0]?.id ?? APP_VERSION;
 	});
 
 	let filteredReleases = $derived(
@@ -471,7 +471,7 @@
 							rel="noopener noreferrer"
 							class="{META_LINK} font-mono"
 						>
-							v1.0.0...HEAD &#8599;
+							{APP_VERSION}...HEAD &#8599;
 						</a>
 					</div>
 					<p class="mt-1.5 text-xs text-zinc-600 dark:text-zinc-400">

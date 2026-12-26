@@ -147,12 +147,12 @@ Selain itu, SecretGuard secara dinamis memblokir token kustom apa pun yang sesua
 
 ## Proteksi 4 Lapis pada memory_forget {#memory-forget-guardrails}
 
-AI agent tidak bisa menghapus isi vault secara diam-diam. Setiap pemanggilan `memory_forget` melewati empat lapisan pengaman:
+AI agent tidak bisa menghapus isi vault secara diam-diam. Setiap pemanggilan `memory_forget` dan `memory_forget_batch` melewati empat lapisan pengaman:
 
 1. **Master Switch (`allow_remote_delete`):** Mati (`OFF`) secara default di `app_settings` SQLite. Klien MCP remote menerima `REMOTE_DELETE_DISABLED` (`HTTP 403`) hingga kamu mengaktifkannya secara sadar di Dasbor. Klien lokal `--stdio` dapat mengaktifkan `Vaultra.AllowStdioDelete = true` di `vaultra.json` secara opsional.
-2. **Validasi Format ID:** Menolak ID kosong, karakter kontrol, traversal `..`, dan format non-UUID jika provider storage aktif menetapkan `RequiresUuidIds = true`.
-3. **Verifikasi Eksistensi:** Memastikan catatan target memang ada pada namespace yang diminta (`NOT_FOUND` jika tidak ada).
-4. **Konfirmasi 2 Tahap:** Memanggil `memory_forget` dengan `confirm: false` (default) mengembalikan `status: "confirmation_required"` beserta cuplikan `document_preview` 240 karakter. Penghapusan permanen baru berjalan saat dipanggil ulang dengan `confirm: true`.
+2. **Validasi Namespace & Format ID:** Menolak target `browse_only` (`NAMESPACE_BROWSE_ONLY`), daftar ID kosong/melebihi batas (`1..50` untuk batch), karakter kontrol, traversal `..`, dan format non-UUID jika provider storage aktif menetapkan `RequiresUuidIds = true`.
+3. **Verifikasi Eksistensi:** Memastikan catatan target memang ada pada namespace yang diminta (`NOT_FOUND` jika nol catatan cocok; batch parsial melaporkan ID tidak ditemukan di `not_found_ids`).
+4. **Konfirmasi 2 Tahap:** Memanggil `memory_forget` atau `memory_forget_batch` dengan `confirm: false` (default) mengembalikan `status: "confirmation_required"` beserta cuplikan `document_preview` 240 karakter. Penghapusan permanen baru berjalan saat dipanggil ulang dengan `confirm: true`.
 
 ## Obsidian VaultPathGuard {#obsidian-vault-path-guard}
 

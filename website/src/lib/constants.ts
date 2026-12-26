@@ -1,6 +1,6 @@
 export const SITE_NAME = 'Vaultra MCP';
-export const APP_VERSION = 'v1.0.0';
-export const TEST_COUNT_RATIO = '78/78';
+export const APP_VERSION = 'v1.0.2';
+export const TEST_COUNT_RATIO = '85/85';
 export const DEFAULT_DOC_SLUG = 'quick-start';
 
 export const SITE_ORIGIN = 'https://kevinap29.github.io';
@@ -101,7 +101,16 @@ export const QUICK_START_STEPS: readonly QuickStartStep[] = [
 	}
 ] as const;
 
-export type McpToolName = 'memory_search' | 'memory_store' | 'memory_forget' | 'memory_status';
+export type McpToolName =
+	| 'memory_search'
+	| 'memory_store'
+	| 'memory_list'
+	| 'memory_get'
+	| 'memory_forget'
+	| 'memory_forget_batch'
+	| 'memory_namespaces'
+	| 'memory_namespace_create'
+	| 'memory_status';
 
 export interface McpToolSpec {
 	name: McpToolName;
@@ -114,26 +123,56 @@ export const MCP_TOOLS: readonly McpToolSpec[] = [
 	{
 		name: 'memory_search',
 		badge: 'Read · RRF Hybrid',
-		req: '{\n  "query": "oauth pkce canonical redirect uri",\n  "namespace": "vaultra",\n  "limit": 5,\n  "min_score": 0.35\n}',
-		res: '{\n  "total": 2,\n  "provider": "sqlite",\n  "results": [\n    {\n      "id": "mem_8f2a9c",\n      "kind": "decision",\n      "score": 0.941,\n      "summary": "Narrowed Option A AllowedRedirectUriPatterns"\n    }\n  ]\n}'
+		req: '{\n  "query": "oauth pkce canonical redirect uri",\n  "category": "decision",\n  "repo_name": "vaultra",\n  "include_global": true,\n  "limit": 5,\n  "min_score": 0.65,\n  "namespace": "default",\n  "search_mode": "auto"\n}',
+		res: '{\n  "collection": "default",\n  "namespace": "default",\n  "provider": "sqlite",\n  "search_mode": "hybrid",\n  "hits": [\n    {\n      "point_id": "6d9b3c4e-2a7d-5c11-9f31-42c6b0f91a20",\n      "score": 0.941,\n      "document": "Narrowed Option A AllowedRedirectUriPatterns with canonicalized redirect URI persistence.",\n      "category": "decision",\n      "repo_name": "vaultra",\n      "tags": ["oauth", "pkce"],\n      "topic_key": "oauth-redirect-uri-policy",\n      "links": ["security-oauth"],\n      "stored_at": 1766678400,\n      "stored_by": "pat"\n    }\n  ]\n}'
 	},
 	{
 		name: 'memory_store',
 		badge: 'Write · SecretGuard',
-		req: '{\n  "content": "ONNX bge-small-en-v1.5 uses CLS index 0 + L2 norm.",\n  "topic_key": "embeddings/onnx-cls",\n  "kind": "architecture",\n  "tags": ["onnx", "embeddings"],\n  "namespace": "vaultra"\n}',
-		res: '{\n  "stored": true,\n  "id": "mem_41b9d2",\n  "secret_guard": "passed",\n  "embedding_dim": 384,\n  "dedup_action": "upserted"\n}'
+		req: '{\n  "content": "ONNX bge-small-en-v1.5 uses CLS index 0 + L2 norm.",\n  "category": "pattern",\n  "repo_name": "vaultra",\n  "subdir": "src/VaultraMcp.Embeddings.Onnx",\n  "tags": ["onnx", "embeddings"],\n  "topic_key": "embeddings-onnx-cls",\n  "links": ["embedding-providers"],\n  "namespace": "default"\n}',
+		res: '{\n  "status": "stored",\n  "point_id": "2c8a71b0-6d54-51a8-9b7a-832d9c210f44",\n  "collection": "default",\n  "namespace": "default",\n  "provider": "sqlite",\n  "metadata": {\n    "category": "pattern",\n    "repo_name": "vaultra",\n    "subdir": "src/VaultraMcp.Embeddings.Onnx",\n    "tags": ["onnx", "embeddings"],\n    "topic_key": "embeddings-onnx-cls",\n    "links": ["embedding-providers"],\n    "stored_at": 1766678512,\n    "stored_by": "pat"\n  }\n}'
+	},
+	{
+		name: 'memory_list',
+		badge: 'Read · Paginated',
+		req: '{\n  "namespace": "default",\n  "category": "decision",\n  "repo_name": "vaultra",\n  "include_global": false,\n  "sort": "newest",\n  "limit": 20,\n  "offset": ""\n}',
+		res: '{\n  "collection": "default",\n  "namespace": "default",\n  "provider": "sqlite",\n  "total_returned": 1,\n  "next_offset": "slice:20",\n  "records": [\n    {\n      "point_id": "6d9b3c4e-2a7d-5c11-9f31-42c6b0f91a20",\n      "document": "All SQLite databases run in WAL mode with busy_timeout=5000ms.",\n      "category": "decision",\n      "repo_name": "vaultra",\n      "subdir": ".",\n      "tags": ["sqlite", "persistence"],\n      "topic_key": "storage-wal-mode",\n      "links": ["architecture-overview"],\n      "stored_at": 1766678400,\n      "stored_by": "pat",\n      "source_path": null\n    }\n  ]\n}'
+	},
+	{
+		name: 'memory_get',
+		badge: 'Read · Exact ID',
+		req: '{\n  "point_id": "6d9b3c4e-2a7d-5c11-9f31-42c6b0f91a20",\n  "namespace": "default"\n}',
+		res: '{\n  "collection": "default",\n  "namespace": "default",\n  "provider": "sqlite",\n  "record": {\n    "point_id": "6d9b3c4e-2a7d-5c11-9f31-42c6b0f91a20",\n    "document": "All SQLite databases run in WAL mode with busy_timeout=5000ms.",\n    "category": "decision",\n    "repo_name": "vaultra",\n    "subdir": ".",\n    "tags": ["sqlite", "persistence"],\n    "topic_key": "storage-wal-mode",\n    "links": ["architecture-overview"],\n    "stored_at": 1766678400,\n    "stored_by": "pat",\n    "source_path": null\n  }\n}'
 	},
 	{
 		name: 'memory_forget',
-		badge: '4-Layer Guard',
-		req: '{\n  "id": "mem_41b9d2",\n  "reason": "Superseded by v1.0.0 spec",\n  "confirm": true\n}',
-		res: '{\n  "deleted": true,\n  "id": "mem_41b9d2",\n  "audit_logged": true\n}'
+		badge: 'Delete · 4-Layer',
+		req: '{\n  "point_id": "2c8a71b0-6d54-51a8-9b7a-832d9c210f44",\n  "confirm": false,\n  "namespace": "default"\n}',
+		res: '{\n  "status": "confirmation_required",\n  "point_id": "2c8a71b0-6d54-51a8-9b7a-832d9c210f44",\n  "document_preview": "ONNX bge-small-en-v1.5 uses CLS index 0 + L2 norm.",\n  "category": "pattern",\n  "repo_name": "vaultra",\n  "stored_at": 1766678512,\n  "message": "Preview only. Re-call memory_forget with confirm=true to permanently delete this memory."\n}'
+	},
+	{
+		name: 'memory_forget_batch',
+		badge: 'Bulk · 1..50 IDs',
+		req: '{\n  "point_ids": [\n    "2c8a71b0-6d54-51a8-9b7a-832d9c210f44",\n    "9e41d0f2-7b18-52c0-8a11-77e5b4f02c91"\n  ],\n  "confirm": true,\n  "namespace": "default"\n}',
+		res: '{\n  "status": "deleted",\n  "namespace": "default",\n  "requested_count": 2,\n  "matched_count": 2,\n  "deleted_count": 2,\n  "not_found_ids": [],\n  "items": [\n    {\n      "point_id": "2c8a71b0-6d54-51a8-9b7a-832d9c210f44",\n      "document_preview": "ONNX bge-small-en-v1.5 uses CLS index 0 + L2 norm.",\n      "category": "pattern",\n      "repo_name": "vaultra",\n      "stored_at": 1766678512\n    }\n  ],\n  "message": "Permanently deleted 2 memory record(s)."\n}'
+	},
+	{
+		name: 'memory_namespaces',
+		badge: 'Read · Discovery',
+		req: '{\n  "namespace": ""\n}',
+		res: '{\n  "provider": "sqlite",\n  "default_namespace": "default",\n  "supports_multiple_namespaces": true,\n  "total": 2,\n  "namespaces": [\n    {\n      "name": "default",\n      "mode": "full",\n      "writable": true,\n      "count": 42,\n      "vector_size": 384,\n      "vector_distance": "Cosine",\n      "vector_name": null,\n      "status": "green",\n      "provider_id": "sqlite",\n      "badge": "SQLite Hybrid"\n    }\n  ]\n}'
+	},
+	{
+		name: 'memory_namespace_create',
+		badge: 'Write · Idempotent',
+		req: '{\n  "namespace": "project-alpha"\n}',
+		res: '{\n  "status": "created",\n  "provider": "sqlite",\n  "namespace": {\n    "name": "project-alpha",\n    "mode": "full",\n    "writable": true,\n    "count": 0,\n    "vector_size": null,\n    "vector_distance": "Cosine",\n    "vector_name": null,\n    "status": "green",\n    "provider_id": "sqlite",\n    "badge": "SQLite Hybrid"\n  }\n}'
 	},
 	{
 		name: 'memory_status',
-		badge: 'Health & Capabilities',
+		badge: 'Read · Capabilities',
 		req: '{}',
-		res: '{\n  "version": "1.0.0",\n  "store": "sqlite",\n  "embedding": "onnx (bge-small-en-v1.5)",\n  "mirror": "obsidian (mode-b)",\n  "memories_count": 1284,\n  "tests_passing": "78/78"\n}'
+		res: '{\n  "version": "1.0.2",\n  "provider": "sqlite",\n  "embedding_provider": "onnx",\n  "embedding_model": "BAAI/bge-small-en-v1.5",\n  "search_modes": ["auto", "hybrid", "semantic", "lexical"],\n  "default_namespace": "default",\n  "allowed_categories": ["blueprint", "decision", "pattern", "note", "reference"],\n  "mirror_enabled": true,\n  "delete_enabled": false,\n  "capabilities": {\n    "supportsVectorSearch": true,\n    "supportsFullTextSearch": true,\n    "supportsHybridSearch": true,\n    "supportsMultipleNamespaces": true,\n    "supportsMarkdownSource": false,\n    "supportsLinks": true,\n    "requiresUuidIds": false,\n    "legacyQdrantFlatCompatible": false\n  }\n}'
 	}
 ] as const;
 
@@ -174,13 +213,13 @@ export const SECURITY_CARDS: readonly SecurityCard[] = [
 			'Mencegah escape symlink/reparse-point dan membatasi ukuran berkas maksimal 2 MiB di vault Obsidian Mode A/B.'
 	},
 	{
-		titleEn: '4-Layer memory_forget',
-		titleId: 'memory_forget 4 Lapis',
+		titleEn: '4-Layer memory_forget & memory_forget_batch',
+		titleId: 'memory_forget & memory_forget_batch 4 Lapis',
 		badge: 'Fail-Closed',
 		descEn:
-			'Requires allow_remote_delete = true, explicit confirm = true, valid memory ID, and sanitized audit logging before any deletion.',
+			'Requires allow_remote_delete = true (or AllowStdioDelete), writable namespace, valid IDs, two-step confirm = true, and sanitized audit logging before single or batch deletion.',
 		descId:
-			'Mewajibkan allow_remote_delete = true, confirm = true eksplisit, ID valid, dan pencatatan audit tersanitasi.'
+			'Mewajibkan allow_remote_delete = true (atau AllowStdioDelete), namespace tulis, ID valid, konfirmasi 2 tahap confirm = true, dan audit tersanitasi sebelum hapus tunggal maupun batch.'
 	},
 	{
 		titleEn: 'Loopback & Dynamic SHA-256 CSP',

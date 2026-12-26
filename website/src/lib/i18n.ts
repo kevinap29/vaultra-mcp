@@ -134,14 +134,14 @@ export const I18N: Record<Lang, Translations> = {
 		footerTagline: 'Built on .NET 10, SQLite WAL, and Svelte 5. Apache-2.0 Open Source.',
 		githubRepo: 'GitHub Repository',
 
-		heroBadgeTests: '78/78 Tests Passing',
+		heroBadgeTests: '85/85 Tests Passing',
 		heroTitlePre: 'Private, pluggable memory vault for ',
 		heroTitleAccent: 'AI Agents',
 		heroSub:
 			'Self-hosted MCP memory server with hybrid SQLite FTS5 + Vector RRF search, optional Qdrant & Obsidian Markdown storage, built-in OAuth 2.1 + PKCE, and SecretGuard protection.',
 		ctaGetStarted: 'Get Started',
 		ctaLiveDemo: 'Interactive Demo',
-		ctaChangelog: 'Changelog v1.0.0',
+		ctaChangelog: 'Changelog v1.0.2',
 
 		archKicker: 'Pluggable Architecture',
 		archTitle: 'One MCP contract, zero vendor lock-in',
@@ -153,9 +153,9 @@ export const I18N: Record<Lang, Translations> = {
 		qsReadDocs: 'Read full installation & self-update guide →',
 
 		toolsKicker: 'MCP Tools',
-		toolsTitle: '4 focused tools for agent memory',
+		toolsTitle: '9 focused tools for agent memory',
 		toolsSub:
-			'Clean JSON schemas with built-in SecretGuard scanning, bounded inputs, and explicit delete guards.',
+			'Full memory & namespace lifecycle with MCP annotations, JSON Schema 2020-12 constraints, typed outputSchema + StructuredContent, SecretGuard scanning, and 4-layer delete guards.',
 		toolsCopyJson: 'Copy JSON',
 		toolsReqLabel: 'Request Payload',
 		toolsResLabel: 'Response Payload',
@@ -191,7 +191,7 @@ export const I18N: Record<Lang, Translations> = {
 		changelogTitleAccent: 'Changelog',
 		changelogSub:
 			'Semantic Versioning history for Vaultra MCP — modular .NET 10 memory vault, vaultra CLI & self-updater, OAuth 2.1, SecretGuard, and Operator Dashboard.',
-		changelogTestsPassing: '78/78 Tests Passing',
+		changelogTestsPassing: '85/85 Tests Passing',
 		changelogGithubReleases: 'GitHub Releases',
 		changelogFilterAll: 'All',
 		changelogCatAdded: 'Added',
@@ -252,14 +252,14 @@ export const I18N: Record<Lang, Translations> = {
 		footerTagline: 'Dibangun di atas .NET 10, SQLite WAL, dan Svelte 5. Open Source Apache-2.0.',
 		githubRepo: 'Repositori GitHub',
 
-		heroBadgeTests: '78/78 Tes Lolos',
+		heroBadgeTests: '85/85 Tes Lolos',
 		heroTitlePre: 'Brankas memori privat & pluggable untuk ',
 		heroTitleAccent: 'Agen AI',
 		heroSub:
 			'Server memori MCP self-hosted dengan pencarian hybrid SQLite FTS5 + Vector RRF, dukungan Qdrant & Obsidian Markdown, OAuth 2.1 + PKCE bawaan, dan proteksi SecretGuard.',
 		ctaGetStarted: 'Mulai Cepat',
 		ctaLiveDemo: 'Demo Interaktif',
-		ctaChangelog: 'Changelog v1.0.0',
+		ctaChangelog: 'Changelog v1.0.2',
 
 		archKicker: 'Arsitektur Pluggable',
 		archTitle: 'Satu kontrak MCP, bebas vendor lock-in',
@@ -271,9 +271,9 @@ export const I18N: Record<Lang, Translations> = {
 		qsReadDocs: 'Baca panduan instalasi & self-update lengkap →',
 
 		toolsKicker: 'Tool MCP',
-		toolsTitle: '4 tool fokus untuk memori agen',
+		toolsTitle: '9 tool fokus untuk memori agen',
 		toolsSub:
-			'Skema JSON bersih dengan pemindaian SecretGuard bawaan, validasi input, dan guard hapus berlapis.',
+			'Siklus hidup memori & namespace lengkap dengan anotasi MCP, batasan JSON Schema 2020-12, outputSchema + StructuredContent bertipe, pemindaian SecretGuard, dan guard hapus 4 lapis.',
 		toolsCopyJson: 'Salin JSON',
 		toolsReqLabel: 'Payload Permintaan',
 		toolsResLabel: 'Payload Respons',
@@ -309,7 +309,7 @@ export const I18N: Record<Lang, Translations> = {
 		changelogTitleAccent: 'Rilis',
 		changelogSub:
 			'Catatan rilis Semantic Versioning Vaultra MCP — brankas memori .NET 10 modular, CLI vaultra & self-updater, OAuth 2.1, SecretGuard, dan Dasbor Operator.',
-		changelogTestsPassing: '78/78 Tes Lolos',
+		changelogTestsPassing: '85/85 Tes Lolos',
 		changelogGithubReleases: 'Rilis GitHub',
 		changelogFilterAll: 'Semua',
 		changelogCatAdded: 'Ditambahkan',

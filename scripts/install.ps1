@@ -527,9 +527,9 @@ function Expand-VaultraBundleZipSafe {
             }
             $normalized = $normalized.TrimEnd('/')
 
-            if ([string]::IsNullOrWhiteSpace($normalized)) {
+            if ([string]::IsNullOrWhiteSpace($normalized) -or $normalized -eq '.') {
                 if ($isDir) { continue }
-                throw "Bundle archive rejected: empty entry '$($entry.FullName)'."
+                throw "Bundle archive rejected: invalid entry '$($entry.FullName)'."
             }
 
             $firstSeg = ($normalized -split '/')[0]

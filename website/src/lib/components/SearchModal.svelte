@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
+	import { APP_VERSION } from '#lib/constants.ts';
 	import { searchDocs, type SearchMatch } from '#lib/docs.ts';
 	import { changelogHref, docHref } from '#lib/paths.ts';
 	import { appState } from '#lib/state.svelte.ts';
@@ -90,7 +91,7 @@
 	async function selectMatch(match: SearchMatch) {
 		handleClose();
 		if (match.kind === 'changelog') {
-			await goto(`${changelogHref()}#${match.headingId ?? 'v1.0.0'}`);
+			await goto(`${changelogHref()}#${match.headingId ?? APP_VERSION}`);
 			return;
 		}
 		await goto(docHref(appState.lang, match.slug, match.headingId));

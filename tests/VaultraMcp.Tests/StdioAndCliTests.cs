@@ -308,13 +308,20 @@ public sealed class StdioAndCliTests
                         .EnumerateArray()
                         .Select(t => t.GetProperty("name").GetString())
                         .ToHashSet(StringComparer.Ordinal);
+                    Assert.Equal(9, names.Count);
                     Assert.Contains("memory_search", names);
                     Assert.Contains("memory_store", names);
                     Assert.Contains("memory_forget", names);
                     Assert.Contains("memory_status", names);
+                    Assert.Contains("memory_list", names);
+                    Assert.Contains("memory_get", names);
+                    Assert.Contains("memory_forget_batch", names);
+                    Assert.Contains("memory_namespaces", names);
+                    Assert.Contains("memory_namespace_create", names);
+                    Assert.DoesNotContain("memory_namespace_delete", names);
                 }
 
-                // 4. memory_status
+                // 4. memory_status (both Content[0] text JSON and StructuredContent)
                 using (var statusResp = await RpcAsync(new
                 {
                     jsonrpc = "2.0",
@@ -323,11 +330,17 @@ public sealed class StdioAndCliTests
                     @params = new { name = "memory_status", arguments = new { } }
                 }))
                 {
-                    var text = statusResp.RootElement.GetProperty("result").GetProperty("content")[0].GetProperty("text").GetString()!;
+                    var resultEl = statusResp.RootElement.GetProperty("result");
+                    var text = resultEl.GetProperty("content")[0].GetProperty("text").GetString()!;
                     using var inner = JsonDocument.Parse(text);
                     Assert.Equal(VaultraVersion.Current, inner.RootElement.GetProperty("version").GetString());
                     Assert.Equal("sqlite", inner.RootElement.GetProperty("provider").GetString());
                     Assert.Equal("none", inner.RootElement.GetProperty("embedding_provider").GetString());
+                    Assert.True(inner.RootElement.GetProperty("delete_enabled").GetBoolean());
+
+                    var structured = resultEl.GetProperty("structuredContent");
+                    Assert.Equal(VaultraVersion.Current, structured.GetProperty("version").GetString());
+                    Assert.True(structured.GetProperty("delete_enabled").GetBoolean());
                 }
 
                 // 5. memory_store
@@ -466,10 +479,27 @@ public sealed class StdioAndCliTests
             });
 
             await using var client = await McpClient.CreateAsync(transport, cancellationToken: cts.Token);
+            Assert.NotNull(client.ServerInstructions);
+            Assert.Contains("memory_list", client.ServerInstructions, StringComparison.Ordinal);
+            Assert.Contains("memory_get", client.ServerInstructions, StringComparison.Ordinal);
+            Assert.Contains("memory_forget_batch", client.ServerInstructions, StringComparison.Ordinal);
+            Assert.Contains("memory_namespaces", client.ServerInstructions, StringComparison.Ordinal);
+            Assert.Contains("memory_namespace_create", client.ServerInstructions, StringComparison.Ordinal);
+
             var tools = await client.ListToolsAsync(cancellationToken: cts.Token);
             var byName = tools.ToDictionary(t => t.Name, StringComparer.Ordinal);
 
-            Assert.Equal(4, byName.Count);
+            Assert.Equal(9, byName.Count);
+            Assert.DoesNotContain("memory_namespace_delete", byName.Keys);
+
+            // Every single tool must advertise a valid object OutputSchema
+            foreach (var tool in tools)
+            {
+                Assert.True(tool.ProtocolTool.OutputSchema.HasValue, $"Tool '{tool.Name}' missing OutputSchema.");
+                var outSchema = tool.ProtocolTool.OutputSchema.Value;
+                Assert.Equal("object", outSchema.GetProperty("type").GetString());
+                Assert.True(outSchema.TryGetProperty("properties", out _), $"Tool '{tool.Name}' OutputSchema missing properties.");
+            }
 
             // 1. memory_search
             var search = Assert.Contains("memory_search", byName);
@@ -486,6 +516,16 @@ public sealed class StdioAndCliTests
             Assert.Contains("min_score", search.Description, StringComparison.Ordinal);
             Assert.Contains("descending", search.Description, StringComparison.OrdinalIgnoreCase);
             Assert.Contains("hits: []", search.Description, StringComparison.Ordinal);
+            var searchProps = search.ProtocolTool.InputSchema.GetProperty("properties");
+            Assert.Equal(1, searchProps.GetProperty("query").GetProperty("minLength").GetInt32());
+            Assert.Equal(4000, searchProps.GetProperty("query").GetProperty("maxLength").GetInt32());
+            Assert.Equal(1, searchProps.GetProperty("limit").GetProperty("minimum").GetInt32());
+            Assert.Equal(20, searchProps.GetProperty("limit").GetProperty("maximum").GetInt32());
+            Assert.Equal(0.0, searchProps.GetProperty("min_score").GetProperty("minimum").GetDouble());
+            Assert.Equal(1.0, searchProps.GetProperty("min_score").GetProperty("maximum").GetDouble());
+            Assert.Equal(
+                new[] { "auto", "hybrid", "semantic", "lexical" },
+                searchProps.GetProperty("search_mode").GetProperty("enum").EnumerateArray().Select(e => e.GetString()).ToArray());
 
             // 2. memory_store
             var store = Assert.Contains("memory_store", byName);
@@ -502,6 +542,11 @@ public sealed class StdioAndCliTests
             Assert.Contains("overwrites/replaces", store.Description, StringComparison.OrdinalIgnoreCase);
             Assert.Contains("Obsidian Mode B", store.Description, StringComparison.Ordinal);
             Assert.Contains("Bearer auth", store.Description, StringComparison.OrdinalIgnoreCase);
+            var storeProps = store.ProtocolTool.InputSchema.GetProperty("properties");
+            Assert.Equal(1, storeProps.GetProperty("content").GetProperty("minLength").GetInt32());
+            Assert.Equal(32000, storeProps.GetProperty("content").GetProperty("maxLength").GetInt32());
+            Assert.Equal(50, storeProps.GetProperty("tags").GetProperty("maxItems").GetInt32());
+            Assert.Equal(100, storeProps.GetProperty("links").GetProperty("maxItems").GetInt32());
 
             // 3. memory_forget
             var forget = Assert.Contains("memory_forget", byName);
@@ -517,6 +562,9 @@ public sealed class StdioAndCliTests
             Assert.Contains("confirm=true", forget.Description, StringComparison.Ordinal);
             Assert.Contains("DeleteRemovedFiles", forget.Description, StringComparison.Ordinal);
             Assert.Contains("IsError=true", forget.Description, StringComparison.Ordinal);
+            var forgetProps = forget.ProtocolTool.InputSchema.GetProperty("properties");
+            Assert.Equal(1, forgetProps.GetProperty("point_id").GetProperty("minLength").GetInt32());
+            Assert.Equal(128, forgetProps.GetProperty("point_id").GetProperty("maxLength").GetInt32());
 
             // 4. memory_status
             var status = Assert.Contains("memory_status", byName);
@@ -529,7 +577,97 @@ public sealed class StdioAndCliTests
             Assert.False(statusAnn.OpenWorldHint);
             Assert.Contains("read-only", status.Description, StringComparison.OrdinalIgnoreCase);
             Assert.Contains("allowed_categories", status.Description, StringComparison.Ordinal);
+            Assert.Contains("delete_enabled", status.Description, StringComparison.Ordinal);
             Assert.Contains("capabilities", status.Description, StringComparison.Ordinal);
+            Assert.True(status.ProtocolTool.OutputSchema!.Value.GetProperty("properties").TryGetProperty("delete_enabled", out _));
+
+            // 5. memory_list
+            var listTool = Assert.Contains("memory_list", byName);
+            var listAnn = listTool.ProtocolTool.Annotations;
+            Assert.NotNull(listAnn);
+            Assert.Equal("List Memories", listAnn.Title);
+            Assert.True(listAnn.ReadOnlyHint);
+            Assert.False(listAnn.DestructiveHint);
+            Assert.True(listAnn.IdempotentHint);
+            Assert.False(listAnn.OpenWorldHint);
+            var listProps = listTool.ProtocolTool.InputSchema.GetProperty("properties");
+            Assert.Equal(1, listProps.GetProperty("limit").GetProperty("minimum").GetInt32());
+            Assert.Equal(100, listProps.GetProperty("limit").GetProperty("maximum").GetInt32());
+            Assert.Equal(
+                new[] { "newest", "oldest", "repo_asc" },
+                listProps.GetProperty("sort").GetProperty("enum").EnumerateArray().Select(e => e.GetString()).ToArray());
+            Assert.Equal(256, listProps.GetProperty("query").GetProperty("maxLength").GetInt32());
+
+            // 6. memory_get
+            var getTool = Assert.Contains("memory_get", byName);
+            var getAnn = getTool.ProtocolTool.Annotations;
+            Assert.NotNull(getAnn);
+            Assert.Equal("Get Memory By ID", getAnn.Title);
+            Assert.True(getAnn.ReadOnlyHint);
+            Assert.False(getAnn.DestructiveHint);
+            Assert.True(getAnn.IdempotentHint);
+            Assert.False(getAnn.OpenWorldHint);
+            var getProps = getTool.ProtocolTool.InputSchema.GetProperty("properties");
+            Assert.Equal(1, getProps.GetProperty("point_id").GetProperty("minLength").GetInt32());
+            Assert.Equal(128, getProps.GetProperty("point_id").GetProperty("maxLength").GetInt32());
+
+            // 7. memory_forget_batch
+            var forgetBatch = Assert.Contains("memory_forget_batch", byName);
+            var forgetBatchAnn = forgetBatch.ProtocolTool.Annotations;
+            Assert.NotNull(forgetBatchAnn);
+            Assert.Equal("Forget Memories (Batch)", forgetBatchAnn.Title);
+            Assert.False(forgetBatchAnn.ReadOnlyHint);
+            Assert.True(forgetBatchAnn.DestructiveHint);
+            Assert.True(forgetBatchAnn.IdempotentHint);
+            Assert.False(forgetBatchAnn.OpenWorldHint);
+            var forgetBatchProps = forgetBatch.ProtocolTool.InputSchema.GetProperty("properties");
+            Assert.Equal(1, forgetBatchProps.GetProperty("point_ids").GetProperty("minItems").GetInt32());
+            Assert.Equal(50, forgetBatchProps.GetProperty("point_ids").GetProperty("maxItems").GetInt32());
+
+            // 8. memory_namespaces
+            var namespacesTool = Assert.Contains("memory_namespaces", byName);
+            var namespacesAnn = namespacesTool.ProtocolTool.Annotations;
+            Assert.NotNull(namespacesAnn);
+            Assert.Equal("List Namespaces", namespacesAnn.Title);
+            Assert.True(namespacesAnn.ReadOnlyHint);
+            Assert.False(namespacesAnn.DestructiveHint);
+            Assert.True(namespacesAnn.IdempotentHint);
+            Assert.False(namespacesAnn.OpenWorldHint);
+            Assert.Equal(64, namespacesTool.ProtocolTool.InputSchema.GetProperty("properties").GetProperty("namespace").GetProperty("maxLength").GetInt32());
+
+            // 9. memory_namespace_create
+            var createNsTool = Assert.Contains("memory_namespace_create", byName);
+            var createNsAnn = createNsTool.ProtocolTool.Annotations;
+            Assert.NotNull(createNsAnn);
+            Assert.Equal("Create Namespace", createNsAnn.Title);
+            Assert.False(createNsAnn.ReadOnlyHint);
+            Assert.False(createNsAnn.DestructiveHint);
+            Assert.True(createNsAnn.IdempotentHint);
+            Assert.False(createNsAnn.OpenWorldHint);
+            var createNsProps = createNsTool.ProtocolTool.InputSchema.GetProperty("properties");
+            Assert.Equal(1, createNsProps.GetProperty("namespace").GetProperty("minLength").GetInt32());
+            Assert.Equal(64, createNsProps.GetProperty("namespace").GetProperty("maxLength").GetInt32());
+
+            // Verify CallToolAsync populates BOTH Content[0] JSON text AND StructuredContent across new tools!
+            var createNsCall = await client.CallToolAsync(
+                "memory_namespace_create",
+                new Dictionary<string, object?> { ["namespace"] = "stdio-project" },
+                cancellationToken: cts.Token);
+            Assert.False(createNsCall.IsError ?? false);
+            Assert.True(createNsCall.StructuredContent.HasValue);
+            Assert.Equal("created", createNsCall.StructuredContent.Value.GetProperty("status").GetString());
+            var createNsText = Assert.IsType<ModelContextProtocol.Protocol.TextContentBlock>(Assert.Single(createNsCall.Content)).Text;
+            using (var parsed = JsonDocument.Parse(createNsText))
+            {
+                Assert.Equal("created", parsed.RootElement.GetProperty("status").GetString());
+                Assert.Equal("stdio-project", parsed.RootElement.GetProperty("namespace").GetProperty("name").GetString());
+            }
+
+            var statusCall = await client.CallToolAsync("memory_status", new Dictionary<string, object?>(), cancellationToken: cts.Token);
+            Assert.False(statusCall.IsError ?? false);
+            Assert.True(statusCall.StructuredContent.HasValue);
+            Assert.Equal(VaultraVersion.Current, statusCall.StructuredContent.Value.GetProperty("version").GetString());
+            Assert.False(statusCall.StructuredContent.Value.GetProperty("delete_enabled").GetBoolean());
         }
         finally
         {

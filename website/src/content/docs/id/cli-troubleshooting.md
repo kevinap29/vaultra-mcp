@@ -60,7 +60,7 @@ Semua mode server dan perintah pemeliharaan operator tersedia di satu binary (`v
 | `vaultra download-model` | `--preset bge-small-en-v1.5` `--dir <path>` `--force` (`-f`) | Unduh dan verifikasi SHA-256 `model_optimized.onnx` serta `vocab.txt` lewat HTTPS. |
 | `vaultra mirror-sync` | `[--namespace <ns>]` `[--config <path>]` | Jalankan rekonsiliasi penuh satu arah mirror Obsidian/Markdown untuk namespace target. |
 | `vaultra update` | `--check` `--version <vX.Y.Z>` `--yes` (`-y`) `--help` (`-h`) | Cek atau pasang pembaruan dari GitHub Releases secara atomik dengan verifikasi `SHA256SUMS.txt` fail-closed. |
-| `vaultra --version` | `-v`, `version` | Cetak `vaultra v1.0.0` lalu keluar. |
+| `vaultra --version` | `-v`, `version` | Cetak `vaultra v1.0.2` lalu keluar. |
 | `vaultra --help` | `-h`, `help` | Tampilkan ringkasan penggunaan CLI. |
 
 Urutan pembacaan file konfigurasi:
@@ -102,7 +102,7 @@ Arti status dan kode keluar (*exit code*):
 | `Vaultra__ListenPort` | `8100` | Port HTTP Kestrel. |
 | `Vaultra__TrustProxyHeaders` | `false` | Percayai `X-Forwarded-For` dan `X-Forwarded-Proto` saat peer TCP langsung adalah loopback. |
 | `Vaultra__TrustCloudflareHeaders` | `false` | Percayai `CF-Connecting-IP` (aktifkan **hanya** di belakang Cloudflare Tunnel/Proxy pada loopback). |
-| `Vaultra__AllowStdioDelete` | `false` | Izinkan `memory_forget` lewat `--stdio` lokal meski `allow_remote_delete` masih `OFF`. |
+| `Vaultra__AllowStdioDelete` | `false` | Izinkan `memory_forget` & `memory_forget_batch` lewat `--stdio` lokal meski `allow_remote_delete` masih `OFF`. |
 | `Vaultra__ControlPlaneSqlitePath` | `data/vaultra-control.db` | Path database control-plane SQLite (OAuth, PAT, sesi, pengaturan, audit log). |
 | `Vaultra__AuditLogRetentionDays` | `30` | Masa simpan audit log yang dibersihkan tiap jam oleh `ControlPlaneCleanupService`. |
 | `Vaultra__AuditLogMaxRows` | `100000` | Batas maksimum baris audit log yang dipertahankan. |
@@ -167,7 +167,7 @@ Pastikan `Vaultra__Embedding__Onnx__ModelDir` mengarah tepat ke folder yang memu
 
 **Gejala:** AI agent menerima `REMOTE_DELETE_DISABLED` (`HTTP 403`) saat mencoba pratinjau atau menghapus memori.
 
-**Solusi:** Penghapusan remote sengaja `OFF` secara default. Buka **Dasbor → Auth & Connectors** lalu aktifkan sakelar **Allow Remote Delete** (atau setel `Vaultra.AllowStdioDelete: true` untuk klien `--stdio` lokal). Pastikan agent tetap menjalankan pratinjau (`confirm: false`) sebelum penghapusan (`confirm: true`).
+**Solusi:** Penghapusan remote sengaja `OFF` secara default. Buka **Dasbor → Providers & Setup** lalu aktifkan sakelar **AllowRemoteDelete Guardrail** (atau setel `Vaultra.AllowStdioDelete: true` untuk klien `--stdio` lokal). Pastikan agent tetap menjalankan pratinjau (`confirm: false`) sebelum penghapusan (`confirm: true`) pada `memory_forget` maupun `memory_forget_batch`.
 
 ### Catatan Obsidian Dilewati oleh VaultPathGuard {#issue-obsidian-guard}
 
